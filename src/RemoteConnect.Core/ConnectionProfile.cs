@@ -30,6 +30,9 @@ public sealed record ConnectionProfile
     public ConnectionProtocol Protocol { get; init; }
     public string Name { get; init; } = "";
     public string Description { get; init; } = "";
+
+    /// <summary>Texto libre del usuario; no va cifrado.</summary>
+    public string Notes { get; init; } = "";
     public string Host { get; init; } = "";
     public int Port { get; init; } = DefaultPort(ConnectionProtocol.Rdp);
 

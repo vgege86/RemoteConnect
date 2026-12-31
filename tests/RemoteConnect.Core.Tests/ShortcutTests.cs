@@ -46,6 +46,21 @@ public class ShortcutTests : TempFolderTest
         Assert.Equal("y", Assert.Single(store.Categories[0].Connections, c => c.Favorite).Name);
     }
 
+    [Fact]
+    public void Importing_keeps_the_notes_unless_the_file_brings_others()
+    {
+        var protector = new FakeProtector();
+        var theirs = new Category { Name = "A", Connections = [new() { Name = "x", Host = "x", Notes = "suyas\nñ" }, new() { Name = "y", Host = "y" }] };
+        var file = CollectionFile.Import(CollectionFile.Export([theirs], [], protector, null, out _), null);
+        var store = ConnectionStore.Load(StorePath);
+        store.Put(new ConnectionProfile { Name = "x", Host = "x", Notes = "mías" }, "A");
+        store.Put(new ConnectionProfile { Name = "y", Host = "y", Notes = "mías" }, "A");
+
+        CollectionImporter.Merge(store, file, protector, DuplicateAction.Replace);
+
+        Assert.Equal(["suyas\nñ", "mías"], store.Categories[0].Connections.OrderBy(c => c.Name).Select(c => c.Notes));
+    }
+
     [Theory]
     [InlineData("00:1a:2B:3c:4D:5e")]
     [InlineData("00-1A-2B-3C-4D-5E")]
