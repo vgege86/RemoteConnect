@@ -5,7 +5,7 @@ namespace RemoteConnect.Core;
 /// <summary>Colección de conexiones guardada en un fichero JSON.</summary>
 public sealed class ConnectionStore
 {
-    private const int CurrentVersion = 4;
+    private const int CurrentVersion = 5;
 
     private readonly string _path;
 
@@ -20,6 +20,9 @@ public sealed class ConnectionStore
 
     /// <summary>Credenciales que comparten varias conexiones.</summary>
     public List<Credential> Credentials { get; }
+
+    /// <summary>Datos de la contraseña maestra, si la hay; los gestiona <see cref="SecretVault"/>.</summary>
+    public MasterKey? Master { get; internal set; }
 
     public static string BackupPath(string path) => path + ".bak";
 
@@ -47,11 +50,12 @@ public sealed class ConnectionStore
         if (file.Version > CurrentVersion)
             throw new InvalidDataException("El fichero de conexiones es de una versión más reciente de RemoteConnect.");
 
-        return new ConnectionStore(path, file.Categories, file.Credentials ?? []);
+        return new ConnectionStore(path, file.Categories, file.Credentials ?? []) { Master = file.Master };
     }
 
     /// <summary>Guarda de forma atómica y conserva la versión anterior como <c>.bak</c>.</summary>
-    public void Save()
+    /// <param name="keepPrevious">Falso si la versión anterior no debe quedar en disco.</param>
+    public void Save(bool keepPrevious = true)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_path))!);
         var temp = _path + ".tmp";
@@ -61,11 +65,13 @@ public sealed class ConnectionStore
             options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
         using (var stream = new FileStream(temp, options))
         {
-            JsonSerializer.Serialize(stream, new StoreFile(CurrentVersion, Categories, Credentials), JsonDefaults.Options);
+            JsonSerializer.Serialize(stream, new StoreFile(CurrentVersion, Categories, Credentials, Master), JsonDefaults.Options);
             stream.Flush(flushToDisk: true);
         }
 
-        if (File.Exists(_path))
+        if (!keepPrevious)
+            File.Delete(BackupPath(_path));
+        else if (File.Exists(_path))
             File.Copy(_path, BackupPath(_path), overwrite: true);
         File.Move(temp, _path, overwrite: true);
     }
@@ -187,5 +193,5 @@ public sealed class ConnectionStore
         return false;
     }
 
-    private sealed record StoreFile(int Version, List<Category> Categories, List<Credential>? Credentials = null);
+    private sealed record StoreFile(int Version, List<Category> Categories, List<Credential>? Credentials = null, MasterKey? Master = null);
 }

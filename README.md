@@ -5,6 +5,7 @@ Gestor de conexiones de Escritorio remoto (RDP), VNC y consola SSH para Windows 
 - Conexiones con descripción, agrupadas por categorías o clientes, y buscador.
 - Contraseñas guardadas y cifradas: no se piden en cada conexión.
 - Credenciales compartidas: una cuenta para todas las máquinas de un cliente, que se cambia una sola vez.
+- Contraseña maestra opcional, que se pide al abrir la aplicación.
 - Sesiones en pestañas, dentro de la propia ventana, y pantalla completa.
 - Resolución adaptativa: el escritorio remoto sigue el tamaño de la ventana.
 - RDP: portapapeles, impresoras y unidades o carpetas locales compartidas.
@@ -59,7 +60,13 @@ y `connections.json.bak` la versión anterior; `known_hosts.json`, los servidore
 
 - **Windows:** las contraseñas se cifran con DPAPI, ligadas a tu cuenta de usuario.
 - **Linux:** se cifran con AES-256 y una clave guardada en el fichero `key`, que solo puede leer tu usuario. Quien consiga
-  los dos ficheros puede descifrarlas: conviene tener el disco cifrado y no copiar `key` a otros sitios.
+  los dos ficheros puede descifrarlas: conviene tener el disco cifrado y no copiar `key` a otros sitios, o poner
+  una contraseña maestra.
+
+Con **contraseña maestra** (opcional) las contraseñas se cifran además con ella (PBKDF2-SHA256 y AES-256), y sin ella no se
+pueden leer ni con los ficheros. Se pide al abrir la aplicación. Si se olvida no se puede recuperar: se entra borrando las
+contraseñas guardadas, y se conservan las conexiones. Los nombres, equipos y usuarios de `connections.json` siguen siendo
+legibles.
 
 Las colecciones exportadas (`.rconnect`) sin contraseña no incluyen credenciales, pero sí equipos y usuarios legibles.
 Con contraseña van cifradas por completo e incluyen las credenciales.

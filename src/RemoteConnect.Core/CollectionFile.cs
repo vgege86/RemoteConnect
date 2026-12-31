@@ -25,10 +25,6 @@ public static class CollectionFile
 
     private const string FormatName = "RemoteConnect.Collection";
     private const int CurrentVersion = 4;
-    private const int Iterations = 600_000;
-    private const int MaxIterations = 10_000_000;
-    private const int KeySize = 32;
-    private const int SaltSize = 16;
     private const int NonceSize = 12;
     private const int TagSize = 16;
 
@@ -52,15 +48,15 @@ public static class CollectionFile
             return Serialize(new Envelope(FormatName, CurrentVersion, exported, shared));
 
         var plain = Serialize(new ExportedCollection(exported, shared));
-        var salt = RandomNumberGenerator.GetBytes(SaltSize);
+        var salt = RandomNumberGenerator.GetBytes(PasswordKey.SaltSize);
         var nonce = RandomNumberGenerator.GetBytes(NonceSize);
         var data = new byte[plain.Length];
         var tag = new byte[TagSize];
-        using (var aes = new AesGcm(DeriveKey(password, salt, Iterations), TagSize))
+        using (var aes = new AesGcm(PasswordKey.Derive(password, salt, PasswordKey.Iterations), TagSize))
             aes.Encrypt(nonce, plain, data, tag);
         CryptographicOperations.ZeroMemory(plain);
 
-        return Serialize(new Envelope(FormatName, CurrentVersion, Encrypted: new Encrypted(Iterations, salt, nonce, tag, data)));
+        return Serialize(new Envelope(FormatName, CurrentVersion, Encrypted: new Encrypted(PasswordKey.Iterations, salt, nonce, tag, data)));
 
         ExportedConnection ToExported(ConnectionProfile connection) =>
             new(connection with { ProtectedPassword = null }, Reveal(connection.ProtectedPassword, connection.Name));
@@ -121,14 +117,14 @@ public static class CollectionFile
     {
         if (string.IsNullOrEmpty(password))
             throw new CollectionPasswordException("La colección está protegida con contraseña.");
-        if (encrypted.Iterations is < 1 or > MaxIterations
+        if (encrypted.Iterations is < 1 or > PasswordKey.MaxIterations
             || encrypted.Nonce.Length != NonceSize || encrypted.Tag.Length != TagSize)
             throw Invalid();
 
         var plain = new byte[encrypted.Data.Length];
         try
         {
-            using var aes = new AesGcm(DeriveKey(password, encrypted.Salt, encrypted.Iterations), TagSize);
+            using var aes = new AesGcm(PasswordKey.Derive(password, encrypted.Salt, encrypted.Iterations), TagSize);
             aes.Decrypt(encrypted.Nonce, encrypted.Data, encrypted.Tag, plain);
         }
         catch (AuthenticationTagMismatchException)
@@ -153,9 +149,6 @@ public static class CollectionFile
             throw new InvalidDataException("La colección es de una versión más reciente de RemoteConnect.");
         return envelope;
     }
-
-    private static byte[] DeriveKey(string password, byte[] salt, int iterations) =>
-        Rfc2898DeriveBytes.Pbkdf2(Encoding.UTF8.GetBytes(password), salt, iterations, HashAlgorithmName.SHA256, KeySize);
 
     private static byte[] Serialize<T>(T value) => JsonSerializer.SerializeToUtf8Bytes(value, JsonDefaults.Options);
 

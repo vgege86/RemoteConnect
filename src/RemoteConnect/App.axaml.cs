@@ -21,11 +21,11 @@ public sealed class App : Application
     public override void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
-            desktop.MainWindow = CreateMainWindow();
+            desktop.MainWindow = CreateMainWindow(desktop);
         base.OnFrameworkInitializationCompleted();
     }
 
-    private Window CreateMainWindow()
+    private Window CreateMainWindow(IClassicDesktopStyleApplicationLifetime desktop)
     {
         var folder = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.Create),
@@ -37,8 +37,20 @@ public sealed class App : Application
             if (!TryLockInstance(Path.Combine(folder, "lock")))
                 return MessageDialog.Standalone("RemoteConnect ya está abierto.");
 
-            return new MainWindow(ConnectionStore.Load(storePath), LocalSystem.CreateProtector(folder),
-                new HostKeyStore(Path.Combine(folder, "known_hosts.json")));
+            var store = ConnectionStore.Load(storePath);
+            var vault = new SecretVault(store, LocalSystem.CreateProtector(folder));
+            var hostKeys = new HostKeyStore(Path.Combine(folder, "known_hosts.json"));
+            if (!vault.IsLocked)
+                return new MainWindow(store, vault, hostKeys);
+
+            var unlock = new UnlockWindow(vault);
+            unlock.Unlocked += () =>
+            {
+                desktop.MainWindow = new MainWindow(store, vault, hostKeys);
+                desktop.MainWindow.Show();
+                unlock.Close();
+            };
+            return unlock;
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
         {

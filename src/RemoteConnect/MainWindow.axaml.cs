@@ -18,7 +18,7 @@ public sealed partial class MainWindow : Window
         new("Colección de RemoteConnect") { Patterns = ["*" + CollectionFile.Extension] };
 
     private readonly ConnectionStore _store;
-    private readonly ISecretProtector _protector;
+    private readonly SecretVault _vault;
     private readonly SessionServices _services;
     private readonly ObservableCollection<SessionTab> _sessions = [];
     private readonly HashSet<Guid> _collapsed = [];
@@ -26,10 +26,10 @@ public sealed partial class MainWindow : Window
     private GridLength _sidebarWidth;
     private bool _closeConfirmed;
 
-    public MainWindow(ConnectionStore store, ISecretProtector protector, HostKeyStore hostKeys)
+    public MainWindow(ConnectionStore store, SecretVault vault, HostKeyStore hostKeys)
     {
         _store = store;
-        _protector = protector;
+        _vault = vault;
         _services = new SessionServices(
             hostKeys, (title, label) => InputDialog.AskPasswordAsync(this, title, label), GetPasswordAsync,
             connection => [.. store.GetTunnelPath(connection).Select(store.Resolve)]);
@@ -142,7 +142,7 @@ public sealed partial class MainWindow : Window
 
     private async Task<bool> EditAsync(ConnectionProfile connection, string category)
     {
-        var dialog = new ConnectionDialog(connection, category, _store, _protector, EditCredentialAsync);
+        var dialog = new ConnectionDialog(connection, category, _store, _vault, EditCredentialAsync);
         if (await dialog.ShowDialog<ConnectionDialog.Result?>(this) is not { } result)
             return false;
         _store.Put(result.Connection, result.Category);
@@ -248,12 +248,35 @@ public sealed partial class MainWindow : Window
         RefreshTree();
     }
 
+    private async void OnMasterPassword(object? sender, RoutedEventArgs e)
+    {
+        if (await new MasterPasswordDialog(_vault).ShowDialog<MasterPasswordDialog.Result?>(this) is not { } result)
+            return;
+        try
+        {
+            var unreadable = _vault.SetMasterPassword(result.Password);
+            var message = result.Password is null
+                ? "Contraseña maestra quitada. Las contraseñas siguen guardadas y cifradas."
+                : "Se pedirá la contraseña maestra al abrir RemoteConnect.";
+            if (unreadable.Count > 0)
+                message += $"\n\nEstas contraseñas ya no se podían descifrar; vuelve a escribirlas: {string.Join(", ", unreadable)}.";
+            await MessageDialog.ShowAsync(this, message);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            await MessageDialog.ShowAsync(this, $"No se ha podido cambiar la contraseña maestra, todo sigue como estaba: {ex.Message}");
+        }
+
+        // Las del árbol son las de antes, con las contraseñas cifradas de otra forma.
+        RefreshTree();
+    }
+
     private Task<Credential?> PickCredentialAsync(string? message) =>
         new CredentialsDialog(_store, EditCredentialAsync, DeleteCredentialAsync, message).ShowDialog<Credential?>(this);
 
     private async Task<Credential?> EditCredentialAsync(Window owner, Credential credential)
     {
-        var dialog = new CredentialDialog(credential, _protector, name => _store.FindCredential(name) is { } other && other.Id != credential.Id);
+        var dialog = new CredentialDialog(credential, _vault, name => _store.FindCredential(name) is { } other && other.Id != credential.Id);
         if (await dialog.ShowDialog<Credential?>(owner) is not { } result)
             return null;
         _store.PutCredential(result);
@@ -354,7 +377,7 @@ public sealed partial class MainWindow : Window
 
         try
         {
-            var content = CollectionFile.Export(categories, _store.Credentials, _protector, options.Password, out var unreadable);
+            var content = CollectionFile.Export(categories, _store.Credentials, _vault, options.Password, out var unreadable);
             await using (var stream = await file.OpenWriteAsync())
             {
                 stream.SetLength(0);
@@ -404,7 +427,7 @@ public sealed partial class MainWindow : Window
             }
 
             var known = _store.Credentials.Select(c => c.Id).ToHashSet();
-            var result = CollectionImporter.Merge(_store, collection, _protector, action);
+            var result = CollectionImporter.Merge(_store, collection, _vault, action);
             await SaveAsync();
             RefreshTree();
             var message = $"Importación terminada.\n\nNuevas: {result.Added}\nReemplazadas: {result.Replaced}\nOmitidas: {result.Skipped}";
@@ -510,7 +533,7 @@ public sealed partial class MainWindow : Window
 
     private async Task<(bool Accepted, string? Password)> GetPasswordAsync(ConnectionProfile connection)
     {
-        if (connection.ProtectedPassword is { } stored && _protector.Unprotect(stored) is { } saved)
+        if (connection.ProtectedPassword is { } stored && _vault.Unprotect(stored) is { } saved)
             return (true, saved);
         // VNC y las claves SSH pueden no tener contraseña: la sesión la pide solo si hace falta.
         if (connection.Protocol == ConnectionProtocol.Vnc || connection.PrivateKeyPath.Length > 0)

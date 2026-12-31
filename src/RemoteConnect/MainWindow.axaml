@@ -5,7 +5,7 @@
         x:Class="RemoteConnect.MainWindow"
         Title="RemoteConnect"
         Icon="/Assets/icon.png"
-        Width="1280" Height="800" MinWidth="700" MinHeight="450"
+        Width="1280" Height="800" MinWidth="800" MinHeight="450"
         WindowStartupLocation="CenterScreen">
   <DockPanel>
     <StackPanel x:Name="Toolbar" DockPanel.Dock="Top" Orientation="Horizontal" Margin="4" Spacing="2">
@@ -14,6 +14,7 @@
       <Button Classes="flat" Content="Credenciales…" Click="OnCredentials" />
       <Button Classes="flat" Content="Importar…" Click="OnImport" />
       <Button Classes="flat" Content="Exportar todo…" Click="OnExportAll" />
+      <Button Classes="flat" Content="Contraseña maestra…" Click="OnMasterPassword" />
     </StackPanel>
 
     <Grid ColumnDefinitions="280,4,*">
