@@ -1,2 +1,154 @@
 # RemoteConnect
-Gestor de conexiones de Terminal Server y VNC
+
+Gestor de conexiones de Escritorio remoto (RDP), VNC y consola SSH para Windows y Linux, en .NET 10.
+
+- Conexiones con descripción, agrupadas por categorías o clientes, y buscador.
+- Favoritos y recientes, abrir de una vez todas las conexiones de un cliente y varias consolas del mismo servidor.
+- Encender equipos por red (Wake-on-LAN).
+- Contraseñas guardadas y cifradas: no se piden en cada conexión.
+- Credenciales compartidas: una cuenta para todas las máquinas de un cliente, que se cambia una sola vez.
+- Contraseña maestra opcional, que se pide al abrir la aplicación.
+- Sesiones en pestañas, dentro de la propia ventana, y pantalla completa.
+- Resolución adaptativa: el escritorio remoto sigue el tamaño de la ventana.
+- RDP: portapapeles, impresoras y unidades o carpetas locales compartidas.
+- VNC: portapapeles de texto y modo «solo ver».
+- Túneles SSH para llegar a equipos de otra red sin abrir puertos.
+- SSH: contraseña, clave privada o código de verificación, y comprobación de la identidad del servidor.
+- Ficheros de los servidores SSH (SFTP): enviar, descargar, renombrar y eliminar, también carpetas enteras.
+- Importar y exportar una conexión, una categoría o todo.
+
+## Instalar
+
+En la [página de versiones](https://github.com/vgege86/RemoteConnect/releases/latest):
+
+| Sistema | Fichero | Cómo |
+|---|---|---|
+| Windows | `RemoteConnect-…-setup.exe` | Se instala solo para tu usuario, sin permisos de administrador |
+| Debian 12 / Ubuntu 22.04 o posterior | `remoteconnect_…_amd64.deb` | `sudo apt install ./remoteconnect_…_amd64.deb` |
+| Portable | `…-win-x64.zip` o `…-linux-x64.tar.gz` | Descomprimir y ejecutar |
+
+El instalador no está firmado: Windows SmartScreen puede avisar la primera vez («Más información» → «Ejecutar de todas
+formas»). Para actualizar se instala encima; las conexiones se conservan, también al desinstalar.
+
+Al abrirse, la aplicación pregunta a GitHub cuál es la última versión y, si hay una más nueva, lo indica en la barra. No
+envía datos tuyos ni descarga nada por su cuenta.
+
+### Modo portable
+
+Si junto al programa está la carpeta `RemoteConnect-datos`, que viene en la versión portable, las conexiones se guardan en
+ella y se pueden llevar en un USB entre equipos, también entre Windows y Linux. Las contraseñas dependen
+solo de la contraseña maestra, que en este modo es obligatoria. Si se borra la carpeta, el programa usa los datos de tu usuario.
+
+- Para traer las conexiones de una versión instalada: «Exportar todo…» con contraseña y, en la portable, «Importar…».
+- Para actualizar, se reemplaza el programa y se conserva la carpeta.
+- Las claves SSH y las carpetas compartidas se guardan como rutas, que pueden cambiar de un equipo a otro.
+- En cada equipo pueden quedar los certificados RDP aceptados y algunos ficheros temporales del programa, pero no tus
+  conexiones ni tus contraseñas.
+
+## Requisitos
+
+VNC y SSH no necesitan nada. Para RDP:
+
+| Sistema | Cliente RDP que se usa | Qué instalar |
+|---|---|---|
+| Windows 10/11 | El control de Escritorio remoto de Windows | Nada |
+| Linux (X11, o Wayland con XWayland) | [FreeRDP 3](https://www.freerdp.com) | `sudo apt install freerdp3-x11` o equivalente |
+
+## Compilar y ejecutar
+
+Con el SDK de .NET 10:
+
+```bash
+dotnet run --project src/RemoteConnect
+```
+
+Ejecutable autónomo, que no necesita .NET instalado (`win-x64` en Windows, `linux-x64` en Linux):
+
+```bash
+dotnet publish src/RemoteConnect -c Release -r linux-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
+```
+
+GitHub Actions crea los instaladores en cada compilación y los guarda como artefactos.
+
+### Publicar una versión
+
+1. Subir el número en `Directory.Build.props` y llevarlo a `main`.
+2. En GitHub, Actions → build → «Run workflow», con la rama `main`.
+
+Eso crea la etiqueta y la versión con todos los ficheros. Las aplicaciones instaladas avisarán la próxima vez que se abran.
+
+Cada sistema se compila con su propio cliente RDP. Para comprobar desde Linux que la versión de Windows compila:
+
+```bash
+dotnet build src/RemoteConnect -p:TargetPlatformOS=windows --artifacts-path /tmp/rc-windows
+```
+
+## Pruebas
+
+```bash
+dotnet test tests/RemoteConnect.Core.Tests
+```
+
+`tests/RemoteConnect.Windows.Tests` usa el control real de Windows, así que solo funciona allí y no está en la solución.
+
+## Dónde se guardan los datos
+
+En `%APPDATA%\RemoteConnect` (Windows) o `~/.config/RemoteConnect` (Linux), salvo en [modo portable](#modo-portable). `connections.json` contiene las conexiones
+y `connections.json.bak` la versión anterior; `known_hosts.json`, los servidores SSH en los que confías, y
+`recent.json`, las últimas conexiones abiertas.
+
+- **Windows:** las contraseñas se cifran con DPAPI, ligadas a tu cuenta de usuario.
+- **Linux:** se cifran con AES-256 y una clave guardada en el fichero `key`, que solo puede leer tu usuario. Quien consiga
+  los dos ficheros puede descifrarlas: conviene tener el disco cifrado y no copiar `key` a otros sitios, o poner
+  una contraseña maestra.
+
+Con **contraseña maestra** (opcional) las contraseñas se cifran además con ella (PBKDF2-SHA256 y AES-256), y sin ella no se
+pueden leer ni con los ficheros. Se pide al abrir la aplicación. Si se olvida no se puede recuperar: se entra borrando las
+contraseñas guardadas, y se conservan las conexiones. Los nombres, equipos y usuarios de `connections.json` siguen siendo
+legibles.
+
+Las colecciones exportadas (`.rconnect`) sin contraseña no incluyen credenciales, pero sí equipos y usuarios legibles.
+Con contraseña van cifradas por completo e incluyen las credenciales.
+
+## Credenciales compartidas
+
+En «Credenciales…» se guardan cuentas que pueden usar varias conexiones; se eligen al editar cada una o, para un cliente
+entero, con «Usar una credencial en todas…» en el menú de su categoría. Al exportar se incluyen las que hagan falta (la
+contraseña, solo si el fichero va cifrado). Al importar nunca se enlazan con una tuya que tenga el mismo nombre, salvo que
+la contraseña también coincida.
+
+## Consola SSH
+
+Ctrl+Mayús+C copia y Ctrl+Mayús+V pega. El botón derecho copia la selección o, si no la hay, pega. La primera vez se
+muestra la huella del servidor para confirmarla; si después cambia, la conexión se detiene y avisa.
+
+## Ficheros por SFTP
+
+En una conexión SSH, el botón «Ficheros» abre un explorador de los ficheros del servidor, con la misma cuenta y el mismo
+túnel. Se envían y descargan ficheros y carpetas, también arrastrándolos a la lista; antes de reemplazar algo, pregunta.
+Al enviar sobre un fichero que ya existe se conservan su dueño y sus permisos, pero si la copia se corta queda incompleto.
+Los enlaces a carpetas que haya dentro de otra no se copian, y al eliminar un enlace no se toca el original.
+
+## Túneles SSH
+
+Cualquier conexión puede pasar por una conexión SSH guardada, elegida en «Túnel SSH»: el equipo solo tiene que ser
+accesible desde ese servidor, y el tráfico va cifrado hasta él. Se pueden encadenar varios. El nombre o la IP del equipo
+los resuelve el servidor SSH, así que `localhost` es el propio servidor. El túnel escucha en una dirección `127.x.x.x`
+mientras dura la sesión; otros usuarios con sesión en tu mismo equipo podrían usarlo.
+
+## Limitaciones conocidas
+
+- Wake-on-LAN: la señal solo llega a los equipos de tu propia red, no a los que están tras un túnel, y el equipo tiene que
+  tenerlo activado en la BIOS y en la tarjeta de red.
+- RDP por túnel: el cliente ve una dirección local, no el nombre del equipo, y Windows puede avisar de que el
+  certificado no coincide.
+
+- **VNC no va cifrado:** úsalo en redes de confianza, por VPN o con un túnel SSH. Solo se admite la autenticación por contraseña de VNC
+  (o ninguna), no VeNCrypt, RA2 de RealVNC ni la cuenta de usuario de macOS. Su portapapeles solo lleva caracteres
+  de Europa occidental, sin «€».
+- Si el servidor VNC no permite cambiar la resolución, la imagen se ajusta a la ventana.
+
+- RDP: en Windows solo se comparten unidades completas; en Linux, cualquier carpeta.
+- Los servidores que no admiten cambiar la resolución en caliente (anteriores a Windows 8.1 / 2012 R2) se reconectan al
+  cambiar el tamaño de la ventana.
+- Si el servidor tiene la directiva «Solicitar siempre la contraseña», la pedirá aunque esté guardada.

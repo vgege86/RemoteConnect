@@ -1,0 +1,84 @@
+using Avalonia.Controls;
+using Avalonia.VisualTree;
+
+namespace RemoteConnect.Sessions;
+
+/// <param name="Message">Qué ha pasado, o <c>null</c> si la sesión terminó con normalidad.</param>
+/// <param name="Remedy">Lo que puede hacer el usuario para que el siguiente intento funcione.</param>
+/// <param name="Unreachable">No se ha llegado a hablar con el equipo; con un túnel, la causa puede estar en él.</param>
+public sealed record SessionEnd(string? Message, SessionRemedy? Remedy = null, bool Unreachable = false);
+
+/// <summary>La sesión no ha llegado a empezar.</summary>
+public sealed class SessionException(SessionEnd end) : Exception(end.Message)
+{
+    public SessionEnd End { get; } = end;
+}
+
+/// <summary>Acción que se ofrece como botón; después de ejecutarla se vuelve a conectar.</summary>
+public sealed record SessionRemedy(string Label, Action Run);
+
+/// <summary>Sesión con un equipo remoto. Conecta al añadirse a la ventana, aunque esté oculta; los eventos llegan en el hilo de la interfaz.</summary>
+public interface IRemoteSession
+{
+    event Action? Connected;
+
+    /// <summary>Se produce como mucho una vez.</summary>
+    event Action<SessionEnd>? Ended;
+
+    Control View { get; }
+
+    /// <summary>Da el foco del teclado al equipo remoto.</summary>
+    void FocusRemote();
+
+    /// <summary>
+    /// Desconecta ya. Al salir de la aplicación no basta con quitar el control: el proceso puede terminar antes de
+    /// que se destruya.
+    /// </summary>
+    void Disconnect();
+}
+
+internal static class SessionFocus
+{
+    /// <summary>Una sesión en otra pestaña, o con un diálogo abierto (una contraseña, por ejemplo), no debe quitar el teclado.</summary>
+    public static bool CanTakeFocus(this Control session) =>
+        session.IsEffectivelyVisible && TopLevel.GetTopLevel(session) is Window { OwnedWindows.Count: 0 };
+}
+
+/// <summary>
+/// Cliente RDP del sistema incrustado como control nativo. No sobrevive a salir de la
+/// ventana, así que para ocultar una sesión sin cerrarla hay que usar <c>IsVisible</c>.
+/// </summary>
+public abstract class RdpSession : NativeControlHost, IRemoteSession
+{
+    public event Action? Connected;
+
+    public event Action<SessionEnd>? Ended;
+
+    public Control View => this;
+
+    protected bool HasEnded { get; private set; }
+
+    public abstract void FocusRemote();
+
+    public abstract void Disconnect();
+
+    /// <summary>
+    /// Píxeles que ocupará al mostrarse. Un control oculto no tiene tamaño: se usa el del contenedor de las pestañas.
+    /// </summary>
+    protected (int Width, int Height) GetExpectedSize()
+    {
+        var container = this.GetVisualAncestors().OfType<Control>().FirstOrDefault(c => c.IsEffectivelyVisible);
+        var size = (container?.Bounds.Size ?? default) * (TopLevel.GetTopLevel(this)?.RenderScaling ?? 1);
+        return ((int)size.Width, (int)size.Height);
+    }
+
+    protected void RaiseConnected() => Connected?.Invoke();
+
+    protected void RaiseEnded(SessionEnd end)
+    {
+        if (HasEnded)
+            return;
+        HasEnded = true;
+        Ended?.Invoke(end);
+    }
+}

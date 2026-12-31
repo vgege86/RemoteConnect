@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Se compila para el sistema en el que se trabaja; con -p:TargetPlatformOS=windows|linux se elige otro. -->
+  <PropertyGroup>
+    <TargetPlatformOS Condition="'$(TargetPlatformOS)' == '' and '$(OS)' == 'Windows_NT'">windows</TargetPlatformOS>
+    <TargetPlatformOS Condition="'$(TargetPlatformOS)' == ''">linux</TargetPlatformOS>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <NoWarn>$(NoWarn);AVLN3001</NoWarn>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TargetFramework>net10.0</TargetFramework>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\icon.ico</ApplicationIcon>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(TargetPlatformOS)' == 'windows'">
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <UseWindowsForms>true</UseWindowsForms>
+    <MsRdpExComInterop>Legacy</MsRdpExComInterop>
+    <MsRdpExGeneratedWinForms>false</MsRdpExGeneratedWinForms>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\**" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.2" />
+    <PackageReference Include="SSH.NET" Version="2026.0.1" />
+    <PackageReference Include="SvcSystems.UI.Terminal" Version="2.3.8" />
+    <InternalsVisibleTo Include="RemoteConnect.Windows.Tests" />
+    <ProjectReference Include="..\RemoteConnect.Core\RemoteConnect.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetPlatformOS)' == 'windows'">
+    <PackageReference Include="RoyalApps.Community.Rdp.WinForms" Version="2.2.2" />
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+    <Compile Remove="**\*.Linux.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetPlatformOS)' == 'linux'">
+    <Compile Remove="**\*.Windows.cs" />
+  </ItemGroup>
+</Project>

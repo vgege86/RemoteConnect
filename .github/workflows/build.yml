@@ -1,0 +1,126 @@
+name: build
+
+on:
+  push:
+  pull_request:
+  # En main, además publica la versión de Directory.Build.props.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  AVALONIA_TELEMETRY_OPTOUT: 1
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, rid: linux-x64 }
+          - { os: windows-latest, rid: win-x64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - run: dotnet test tests/RemoteConnect.Core.Tests
+
+      # Sesión real contra el propio equipo, con un usuario desechable.
+      - name: Habilitar Escritorio remoto y SSH
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $password = "Rc1!" + [guid]::NewGuid().ToString("N")
+          New-LocalUser -Name rctest -Password (ConvertTo-SecureString $password -AsPlainText -Force) | Out-Null
+          Add-LocalGroupMember -SID S-1-5-32-555 -Member rctest
+          Set-ItemProperty 'HKLM:\System\CurrentControlSet\Control\Terminal Server' fDenyTSConnections 0
+          Start-Service TermService
+          if (-not (Get-Service sshd -ErrorAction SilentlyContinue)) { Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0 | Out-Null }
+          if (Get-LocalGroup 'OpenSSH Users' -ErrorAction SilentlyContinue) { Add-LocalGroupMember 'OpenSSH Users' -Member rctest }
+          Start-Service sshd
+          "REMOTECONNECT_TEST_SSH_USER=rctest" >> $env:GITHUB_ENV
+          "::add-mask::$password"
+          "REMOTECONNECT_TEST_HOST=127.0.0.2" >> $env:GITHUB_ENV
+          "REMOTECONNECT_TEST_USER=$env:COMPUTERNAME\rctest" >> $env:GITHUB_ENV
+          "REMOTECONNECT_TEST_PASSWORD=$password" >> $env:GITHUB_ENV
+
+      - name: Probar la sesión de Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          dotnet test tests/RemoteConnect.Windows.Tests 2>&1 | Tee-Object -Variable output
+          if ($LASTEXITCODE -ne 0) {
+            $detail = ($output | Select-String -Pattern 'error|Assert' -Context 0,3 | Select-Object -First 8 | Out-String)
+            "::error::" + ($detail -replace "`r", "" -replace "`n", "%0A")
+            exit 1
+          }
+
+      - run: dotnet publish src/RemoteConnect -c Release -r ${{ matrix.rid }} --self-contained -o publish -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none
+
+      - name: Crear los paquetes de Linux
+        if: runner.os == 'Linux'
+        run: |
+          version=$(dotnet msbuild src/RemoteConnect -getProperty:Version)
+          mkdir dist
+          tar -czf "dist/RemoteConnect-$version-linux-x64.tar.gz" -C "$PWD/publish" RemoteConnect -C "$PWD/packaging/portable" RemoteConnect-datos
+          packaging/linux/build-deb.sh "$version" publish/RemoteConnect "dist/remoteconnect_${version}_amd64.deb"
+
+      - name: Probar el paquete de Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ./dist/*.deb xvfb xdotool
+          xvfb-run bash -c 'remoteconnect & xdotool search --sync --name "^RemoteConnect$" && kill %1'
+          sudo apt-get remove -y -q remoteconnect
+          test ! -e /usr/lib/remoteconnect
+        timeout-minutes: 5
+
+      - name: Crear los paquetes de Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $version = dotnet msbuild src/RemoteConnect -getProperty:Version
+          New-Item dist -ItemType Directory | Out-Null
+          Compress-Archive publish/RemoteConnect.exe, packaging/portable/RemoteConnect-datos "dist/RemoteConnect-$version-win-x64.zip"
+          $makensis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          if (-not (Test-Path $makensis)) { choco install nsis -y --no-progress }
+          & $makensis -V2 "-DVERSION=$version" "-DSOURCE=$PWD\publish\RemoteConnect.exe" "-DOUTPUT=$PWD\dist\RemoteConnect-$version-setup.exe" packaging/windows/RemoteConnect.nsi
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Probar la versión portable y el instalador de Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          packaging/windows/test-portable.ps1 (Get-Item dist/*.zip).FullName
+          if ($LASTEXITCODE) { exit 1 }
+          packaging/windows/test-installer.ps1 (Get-Item dist/*-setup.exe).FullName
+        timeout-minutes: 5
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RemoteConnect-${{ matrix.rid }}
+          path: dist
+
+  release:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      # Falla si esa versión ya está publicada: antes hay que subir el número.
+      - run: |
+          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)
+          gh release create "v$version" dist/* --target "$GITHUB_SHA" --title "RemoteConnect $version" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

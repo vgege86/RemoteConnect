@@ -1,0 +1,97 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="RemoteConnect.Dialogs.ConnectionDialog"
+        Title="Conexión" Width="560" SizeToContent="Height" MaxHeight="820" CanResize="False"
+        WindowStartupLocation="CenterOwner">
+  <Window.Styles>
+    <Style Selector="Grid.form > :is(Control)">
+      <Setter Property="Margin" Value="0,4" />
+    </Style>
+    <Style Selector="Grid.form > TextBlock">
+      <Setter Property="Margin" Value="0,4,12,4" />
+    </Style>
+  </Window.Styles>
+  <DockPanel Margin="20">
+    <StackPanel DockPanel.Dock="Bottom" Spacing="10" Margin="0,14,0,0">
+      <TextBlock x:Name="Error" Foreground="IndianRed" TextWrapping="Wrap" IsVisible="False" />
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+        <Button Content="Guardar" IsDefault="True" Click="OnAccept" />
+        <Button Content="Cancelar" IsCancel="True" Click="OnCancel" />
+      </StackPanel>
+    </StackPanel>
+    <ScrollViewer>
+      <StackPanel Spacing="8" Margin="0,0,14,0">
+        <!-- Sin RowSpacing, que dejaría hueco también en las filas ocultas. -->
+        <Grid Classes="form" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
+          <TextBlock Classes="label" Text="Tipo" />
+          <ComboBox Grid.Column="1" x:Name="ProtocolBox" HorizontalAlignment="Stretch" SelectionChanged="OnProtocolChanged" />
+          <TextBlock Grid.Row="1" Classes="label" Text="Nombre" />
+          <TextBox Grid.Row="1" Grid.Column="1" x:Name="NameBox" />
+          <TextBlock Grid.Row="2" Classes="label" Text="Categoría" />
+          <AutoCompleteBox Grid.Row="2" Grid.Column="1" x:Name="CategoryBox" MinimumPrefixLength="0" FilterMode="Contains"
+                           PlaceholderText="Cliente 1, Servidores internos…" />
+          <TextBlock Grid.Row="3" Classes="label" Text="Equipo" />
+          <Grid Grid.Row="3" Grid.Column="1" ColumnDefinitions="*,Auto,120">
+            <TextBox x:Name="HostBox" PlaceholderText="Nombre o dirección IP" />
+            <TextBlock Grid.Column="1" Text="Puerto" VerticalAlignment="Center" Margin="12,0" />
+            <NumericUpDown Grid.Column="2" x:Name="PortBox" Minimum="1" Maximum="65535" FormatString="0" ShowButtonSpinner="False" />
+          </Grid>
+          <TextBlock Grid.Row="4" Classes="label" Text="Credencial" />
+          <DockPanel Grid.Row="4" Grid.Column="1">
+            <Button x:Name="CredentialButton" DockPanel.Dock="Right" Margin="8,0,0,0" Click="OnCredentialButton" />
+            <ComboBox x:Name="CredentialBox" HorizontalAlignment="Stretch" SelectionChanged="OnCredentialChanged" />
+          </DockPanel>
+          <TextBlock Grid.Row="5" x:Name="UserLabel" Classes="label" Text="Usuario" />
+          <TextBox Grid.Row="5" Grid.Column="1" x:Name="UserBox" />
+          <TextBlock Grid.Row="6" x:Name="KeyLabel" Classes="label" Text="Clave privada" />
+          <DockPanel Grid.Row="6" Grid.Column="1" x:Name="KeyPanel">
+            <Button DockPanel.Dock="Right" Content="Elegir…" Margin="8,0,0,0" Click="OnChooseKey" />
+            <TextBox x:Name="KeyBox" PlaceholderText="Opcional; la contraseña será la de la clave" />
+          </DockPanel>
+          <TextBlock Grid.Row="8" Classes="label" Text="Túnel SSH" />
+          <ComboBox Grid.Row="8" Grid.Column="1" x:Name="TunnelBox" HorizontalAlignment="Stretch" />
+          <TextBlock Grid.Row="7" x:Name="PasswordLabel" Classes="label" Text="Contraseña" />
+          <TextBox Grid.Row="7" Grid.Column="1" x:Name="PasswordBox" PasswordChar="●" PlaceholderText="Vacía: se pedirá al conectar" />
+          <TextBlock Grid.Row="9" Classes="label" Text="Descripción" VerticalAlignment="Top" Margin="0,12,12,0" />
+          <TextBox Grid.Row="9" Grid.Column="1" x:Name="DescriptionBox" AcceptsReturn="True" TextWrapping="Wrap" Height="70" />
+        </Grid>
+
+        <TextBlock x:Name="VncNote" Classes="muted"
+                   Text="VNC no cifra la conexión ni la imagen: úsalo solo en redes de confianza, por VPN o con un túnel SSH." />
+
+        <TextBlock x:Name="ResourcesTitle" Classes="section" Text="Recursos locales" />
+        <StackPanel Orientation="Horizontal" Spacing="20">
+          <CheckBox x:Name="ClipboardBox" Content="Portapapeles" />
+          <CheckBox x:Name="PrintersBox" Content="Impresoras" />
+        </StackPanel>
+        <StackPanel x:Name="DrivesPanel" Orientation="Horizontal" Spacing="12">
+          <TextBlock Text="Unidades" VerticalAlignment="Center" />
+          <ComboBox x:Name="DrivesBox" Width="200" SelectionChanged="OnDrivesChanged" />
+          <Button x:Name="AddFolderButton" Content="Añadir carpeta…" Click="OnAddFolder" />
+        </StackPanel>
+        <StackPanel x:Name="FoldersPanel" Margin="12,0,0,0" />
+
+        <StackPanel x:Name="ScreenPanel" Spacing="8">
+        <TextBlock Classes="section" Text="Pantalla" />
+        <RadioButton x:Name="AdaptiveBox" GroupName="Resolution" Content="Adaptativa: la resolución remota sigue el tamaño de la ventana" />
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <RadioButton x:Name="FixedBox" GroupName="Resolution" Content="Fija" />
+          <NumericUpDown x:Name="WidthBox" Width="100" Minimum="200" Maximum="8192" FormatString="0" ShowButtonSpinner="False" IsEnabled="{Binding #FixedBox.IsChecked}" />
+          <TextBlock Text="×" VerticalAlignment="Center" />
+          <NumericUpDown x:Name="HeightBox" Width="100" Minimum="200" Maximum="8192" FormatString="0" ShowButtonSpinner="False" IsEnabled="{Binding #FixedBox.IsChecked}" />
+        </StackPanel>
+
+        <CheckBox x:Name="ViewOnlyBox" Content="Solo ver, sin enviar teclado ni ratón" />
+        </StackPanel>
+
+        <TextBlock Classes="section" Text="Avanzado" />
+        <CheckBox x:Name="KeysBox" Content="Enviar Alt+Tab, Win, etc. al equipo remoto" />
+        <CheckBox x:Name="VerifyBox" Content="Comprobar la identidad del servidor" />
+        <StackPanel Orientation="Horizontal" Spacing="12">
+          <TextBlock Text="Dirección MAC" VerticalAlignment="Center" />
+          <TextBox x:Name="MacBox" Width="260" PlaceholderText="Opcional, para encenderlo por red" />
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</Window>

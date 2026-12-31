@@ -1,0 +1,125 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:RemoteConnect"
+        xmlns:sessions="using:RemoteConnect.Sessions"
+        x:Class="RemoteConnect.MainWindow"
+        Title="RemoteConnect"
+        Icon="/Assets/icon.png"
+        Width="1280" Height="800" MinWidth="800" MinHeight="450"
+        WindowStartupLocation="CenterScreen">
+  <DockPanel>
+    <StackPanel x:Name="Toolbar" DockPanel.Dock="Top" Orientation="Horizontal" Margin="4" Spacing="2">
+      <Button Classes="flat" Content="Nueva conexión" Click="OnNewConnection" />
+      <Button Classes="flat" Content="Nueva categoría" Click="OnNewCategory" />
+      <Button Classes="flat" Content="Credenciales…" Click="OnCredentials" />
+      <Button Classes="flat" Content="Importar…" Click="OnImport" />
+      <Button Classes="flat" Content="Exportar todo…" Click="OnExportAll" />
+      <Button Classes="flat" Content="Contraseña maestra…" Click="OnMasterPassword" />
+      <Button x:Name="UpdateButton" IsVisible="False" Classes="accent" Click="OnOpenUpdate" />
+    </StackPanel>
+
+    <Grid ColumnDefinitions="280,4,*">
+      <DockPanel x:Name="Sidebar" Margin="8,0,4,8">
+        <TextBox x:Name="FilterBox" DockPanel.Dock="Top" PlaceholderText="Buscar" Margin="0,0,0,8" TextChanged="OnFilterChanged" />
+        <Border DockPanel.Dock="Bottom" x:Name="Details" IsVisible="False" Margin="0,8,0,0" Padding="10"
+                CornerRadius="4" BorderThickness="1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+          <StackPanel Spacing="4">
+            <TextBlock x:Name="DetailsName" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <TextBlock x:Name="DetailsAddress" Classes="muted" />
+            <ScrollViewer MaxHeight="140">
+              <TextBlock x:Name="DetailsDescription" TextWrapping="Wrap" />
+            </ScrollViewer>
+            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,6,0,0">
+              <Button Content="Conectar" Click="OnConnectSelected" />
+              <Button x:Name="FilesButton" Content="Ficheros" Click="OnOpenSelectedFiles" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+        <TreeView x:Name="Tree" SelectionChanged="OnTreeSelectionChanged" DoubleTapped="OnTreeDoubleTapped" KeyDown="OnTreeKeyDown">
+          <TreeView.Styles>
+            <Style Selector="TreeViewItem" x:DataType="local:GroupNode">
+              <Setter Property="IsExpanded" Value="{ReflectionBinding IsExpanded, Mode=TwoWay, FallbackValue=False}" />
+            </Style>
+          </TreeView.Styles>
+          <TreeView.DataTemplates>
+            <TreeDataTemplate DataType="local:CategoryNode" ItemsSource="{Binding Connections}">
+              <Panel Background="Transparent">
+                <Panel.ContextMenu>
+                  <ContextMenu>
+                    <MenuItem Header="Conectar todas" Click="OnConnectCategory" />
+                    <MenuItem Header="Nueva conexión aquí…" Click="OnNewConnectionInCategory" />
+                    <MenuItem Header="Usar una credencial en todas…" Click="OnShareCredential" />
+                    <MenuItem Header="Cambiar nombre…" Click="OnRenameCategory" />
+                    <MenuItem Header="Exportar…" Click="OnExportCategory" />
+                    <Separator />
+                    <MenuItem Header="Eliminar…" Click="OnDeleteCategory" />
+                  </ContextMenu>
+                </Panel.ContextMenu>
+                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" />
+              </Panel>
+            </TreeDataTemplate>
+            <TreeDataTemplate DataType="local:GroupNode" ItemsSource="{Binding Connections}">
+              <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </TreeDataTemplate>
+            <TreeDataTemplate DataType="local:ConnectionNode">
+              <Panel Background="Transparent" ToolTip.Tip="{Binding ToolTip}">
+                <Panel.ContextMenu>
+                  <ContextMenu>
+                    <MenuItem Header="Conectar" Click="OnConnectNode" />
+                    <MenuItem Header="Ficheros (SFTP)" Click="OnOpenFiles" IsVisible="{Binding IsSsh}" />
+                    <MenuItem Header="Abrir otra consola" Click="OnOpenAnother" IsVisible="{Binding IsSsh}" />
+                    <MenuItem Header="Encender (Wake-on-LAN)" Click="OnWake" IsVisible="{Binding CanWake}" />
+                    <Separator />
+                    <MenuItem Header="{Binding FavoriteLabel}" Click="OnToggleFavorite" />
+                    <MenuItem Header="Editar…" Click="OnEditConnection" />
+                    <MenuItem Header="Duplicar…" Click="OnDuplicateConnection" />
+                    <MenuItem Header="Exportar…" Click="OnExportConnection" />
+                    <Separator />
+                    <MenuItem Header="Eliminar…" Click="OnDeleteConnection" />
+                  </ContextMenu>
+                </Panel.ContextMenu>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding Detail}" FontSize="10" Opacity="0.55" VerticalAlignment="Center" />
+                </StackPanel>
+              </Panel>
+            </TreeDataTemplate>
+          </TreeView.DataTemplates>
+        </TreeView>
+      </DockPanel>
+      <GridSplitter x:Name="Splitter" Grid.Column="1" />
+
+      <DockPanel Grid.Column="2">
+        <DockPanel x:Name="TabBar" DockPanel.Dock="Top" IsVisible="False">
+          <Button x:Name="FullScreenButton" DockPanel.Dock="Right" Classes="flat" Content="Pantalla completa" Click="OnToggleFullScreen" />
+          <ListBox x:Name="Tabs" SelectionChanged="OnTabSelected" Background="Transparent"
+                   ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+            <ListBox.ItemsPanel>
+              <ItemsPanelTemplate>
+                <StackPanel Orientation="Horizontal" />
+              </ItemsPanelTemplate>
+            </ListBox.ItemsPanel>
+            <ListBox.Styles>
+              <Style Selector="ListBoxItem">
+                <Setter Property="Padding" Value="10,2,2,2" />
+              </Style>
+            </ListBox.Styles>
+            <ListBox.ItemTemplate>
+              <DataTemplate DataType="sessions:SessionTab">
+                <StackPanel Orientation="Horizontal" Spacing="8" Background="Transparent"
+                            ToolTip.Tip="{Binding ToolTip}" PointerPressed="OnTabPointerPressed">
+                  <Ellipse Width="8" Height="8" Fill="{Binding StateBrush}" VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding Title}" VerticalAlignment="Center" />
+                  <Button Classes="flat" Content="✕" Padding="6,3" Click="OnCloseTab" AutomationProperties.Name="Cerrar sesión" />
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+        <Panel x:Name="SessionArea">
+          <TextBlock x:Name="EmptyHint" Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" />
+        </Panel>
+      </DockPanel>
+    </Grid>
+  </DockPanel>
+</Window>

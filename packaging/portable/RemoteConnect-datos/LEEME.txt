@@ -1,0 +1,6 @@
+Mientras esta carpeta esté junto al programa, RemoteConnect funciona en modo portable: guarda aquí tus conexiones en
+lugar de en la carpeta de tu usuario.
+
+Si la borras se pierden esas conexiones, y el programa pasa a usar las de tu usuario.
+
+Para actualizar, reemplaza solo el programa y conserva esta carpeta.

@@ -1,0 +1,21 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="RemoteConnect.Dialogs.ExportDialog"
+        Title="Exportar conexiones" Width="440" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="20" Spacing="10">
+    <CheckBox x:Name="Include" Content="Incluir las contraseñas guardadas" />
+    <StackPanel Spacing="8" IsVisible="{Binding #Include.IsChecked}">
+      <TextBlock Classes="muted" Text="El fichero irá cifrado. Quien lo importe necesitará esta contraseña; si se pierde, no se puede recuperar." />
+      <TextBox x:Name="Password" PasswordChar="●" PlaceholderText="Contraseña del fichero" />
+      <TextBox x:Name="Repeat" PasswordChar="●" PlaceholderText="Repetir contraseña" />
+    </StackPanel>
+    <TextBlock Classes="muted" IsVisible="{Binding !#Include.IsChecked}"
+               Text="El fichero no llevará contraseñas, pero los equipos y usuarios se podrán leer." />
+    <TextBlock x:Name="Error" Foreground="IndianRed" TextWrapping="Wrap" IsVisible="False" />
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,10,0,0">
+      <Button Content="Exportar" IsDefault="True" Click="OnAccept" />
+      <Button Content="Cancelar" IsCancel="True" Click="OnCancel" />
+    </StackPanel>
+  </StackPanel>
+</Window>

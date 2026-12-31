@@ -1,0 +1,46 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:terminal="using:SvcSystems.UI.Terminal"
+             x:Class="RemoteConnect.App"
+             Name="RemoteConnect"
+             RequestedThemeVariant="Default">
+  <Application.Resources>
+    <!-- Colores del terminal: el azul habitual no se lee sobre negro. -->
+    <SolidColorBrush x:Key="SvcSystems.UI.TerminalColor0" Color="#000000" />
+    <SolidColorBrush x:Key="SvcSystems.UI.TerminalColor1" Color="#C50F1F" />
+    <SolidColorBrush x:Key="SvcSystems.UI.TerminalColor2" Color="#13A10E" />
+    <SolidColorBrush x:Key="SvcSystems.UI.TerminalColor3" Color="#C19C00" />
+    <SolidColorBrush x:Key="SvcSystems.UI.TerminalColor4" Color="#3B78FF" />
+    <SolidColorBrush x:Key="SvcSystems.UI.TerminalColor5" Color="#B4009E" />
+    <SolidColorBrush x:Key="SvcSystems.UI.TerminalColor6" Color="#3A96DD" />
+    <SolidColorBrush x:Key="SvcSystems.UI.TerminalColor7" Color="#CCCCCC" />
+    <SolidColorBrush x:Key="SvcSystems.UI.TerminalColor8" Color="#767676" />
+    <SolidColorBrush x:Key="SvcSystems.UI.TerminalColor9" Color="#E74856" />
+    <SolidColorBrush x:Key="SvcSystems.UI.TerminalColor10" Color="#16C60C" />
+    <SolidColorBrush x:Key="SvcSystems.UI.TerminalColor11" Color="#F9F1A5" />
+    <SolidColorBrush x:Key="SvcSystems.UI.TerminalColor12" Color="#6CA0FF" />
+    <SolidColorBrush x:Key="SvcSystems.UI.TerminalColor13" Color="#D670D6" />
+    <SolidColorBrush x:Key="SvcSystems.UI.TerminalColor14" Color="#61D6D6" />
+    <SolidColorBrush x:Key="SvcSystems.UI.TerminalColor15" Color="#F2F2F2" />
+  </Application.Resources>
+  <Application.Styles>
+    <FluentTheme />
+    <terminal:TerminalTheme />
+    <Style Selector="Button.flat">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="10,6" />
+    </Style>
+    <Style Selector="TextBlock.label">
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Margin" Value="0,0,12,0" />
+    </Style>
+    <Style Selector="TextBlock.section">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Margin" Value="0,8,0,0" />
+    </Style>
+    <Style Selector="TextBlock.muted">
+      <Setter Property="Opacity" Value="0.7" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+  </Application.Styles>
+</Application>
