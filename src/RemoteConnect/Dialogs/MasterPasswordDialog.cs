@@ -28,9 +28,9 @@ internal sealed class MasterPasswordDialog : Window
 
         var accept = new Button { Content = "Guardar", IsDefault = true };
         accept.Click += (_, _) => Accept(remove: false);
-        var remove = new Button { Content = "Quitarla", IsVisible = vault.HasMasterPassword };
+        var remove = new Button { Content = "Quitarla", IsVisible = vault.HasMasterPassword && !vault.IsPortable };
         remove.Click += (_, _) => Accept(remove: true);
-        var cancel = new Button { Content = "Cancelar", IsCancel = true };
+        var cancel = new Button { Content = vault.NeedsMasterPassword ? "Salir" : "Cancelar", IsCancel = true };
         cancel.Click += (_, _) => Close(null);
 
         var panel = new StackPanel
@@ -41,7 +41,11 @@ internal sealed class MasterPasswordDialog : Window
             {
                 new TextBlock
                 {
-                    Text = "Se pedirá al abrir RemoteConnect y protege las contraseñas guardadas aunque alguien copie tus ficheros. "
+                    Text = (vault.NeedsMasterPassword
+                            ? "En modo portable tus conexiones se guardan junto al programa. Elige una contraseña maestra para que "
+                                + "nadie pueda leer las contraseñas si pierdes el USB.\n\n"
+                            : "")
+                        + "Se pedirá al abrir RemoteConnect y protege las contraseñas guardadas aunque alguien copie tus ficheros. "
                         + "Si la olvidas no se puede recuperar: habría que borrar las contraseñas guardadas.",
                     TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8),
                 },

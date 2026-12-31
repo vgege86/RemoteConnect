@@ -38,6 +38,9 @@ public sealed partial class MainWindow : Window
             hostKeys, (title, label) => InputDialog.AskPasswordAsync(this, title, label), GetPasswordAsync,
             connection => [.. store.GetTunnelPath(connection).Select(store.Resolve)]);
         InitializeComponent();
+        if (vault.IsPortable)
+            Title += " (portable)";
+        Opened += async (_, _) => await RequireMasterPasswordAsync();
         Tabs.ItemsSource = _sessions;
         RefreshTree();
     }
@@ -324,10 +327,25 @@ public sealed partial class MainWindow : Window
         RefreshTree();
     }
 
-    private async void OnMasterPassword(object? sender, RoutedEventArgs e)
+    private async void OnMasterPassword(object? sender, RoutedEventArgs e) => await ChangeMasterPasswordAsync();
+
+    /// <summary>En modo portable hay que ponerla antes de empezar.</summary>
+    private async Task RequireMasterPasswordAsync()
+    {
+        while (_vault.NeedsMasterPassword)
+        {
+            if (await ChangeMasterPasswordAsync())
+                continue;
+            Close();
+            return;
+        }
+    }
+
+    /// <returns><c>false</c> si el usuario cancela.</returns>
+    private async Task<bool> ChangeMasterPasswordAsync()
     {
         if (await new MasterPasswordDialog(_vault).ShowDialog<MasterPasswordDialog.Result?>(this) is not { } result)
-            return;
+            return false;
         try
         {
             var unreadable = _vault.SetMasterPassword(result.Password);
@@ -345,6 +363,7 @@ public sealed partial class MainWindow : Window
 
         // Las del árbol son las de antes, con las contraseñas cifradas de otra forma.
         RefreshTree();
+        return true;
     }
 
     private Task<Credential?> PickCredentialAsync(string? message) =>

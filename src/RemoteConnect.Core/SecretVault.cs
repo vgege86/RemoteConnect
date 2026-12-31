@@ -7,24 +7,31 @@ public sealed record MasterKey(int Iterations, byte[] Salt, string Check);
 
 /// <summary>
 /// Cifra las contraseñas guardadas. Con contraseña maestra se cifran primero con ella y después con el
-/// protector del sistema, así que hacen falta las dos cosas para leerlas.
+/// protector del sistema, así que hacen falta las dos cosas para leerlas. En modo portable no hay protector del sistema, que las ataría a un
+/// equipo, y la contraseña maestra es obligatoria.
 /// </summary>
 public sealed class SecretVault : ISecretProtector
 {
     private const string CheckText = "RemoteConnect";
 
     private readonly ConnectionStore _store;
-    private readonly ISecretProtector _system;
+    private readonly ISecretProtector? _system;
     private AesProtector? _master;
 
+    /// <param name="system"><c>null</c> en modo portable.</param>
     /// <exception cref="InvalidDataException">Los datos de la contraseña maestra están dañados.</exception>
-    public SecretVault(ConnectionStore store, ISecretProtector system)
+    public SecretVault(ConnectionStore store, ISecretProtector? system)
     {
         _store = store;
         _system = system;
         if (store.Master is { Iterations: < 1 or > PasswordKey.MaxIterations })
             throw new InvalidDataException("Los datos de la contraseña maestra están dañados.");
     }
+
+    public bool IsPortable => _system is null;
+
+    /// <summary>Es obligatoria y aún no se ha puesto: no se pueden guardar contraseñas.</summary>
+    public bool NeedsMasterPassword => IsPortable && !HasMasterPassword;
 
     public bool HasMasterPassword => _store.Master is not null;
 
@@ -50,6 +57,8 @@ public sealed class SecretVault : ISecretProtector
     public List<string> SetMasterPassword(string? password)
     {
         ThrowIfLocked();
+        if (password is null && IsPortable)
+            throw new InvalidOperationException("La contraseña maestra es obligatoria en modo portable.");
         MasterKey? master = null;
         AesProtector? protector = null;
         if (password is not null)
@@ -82,11 +91,19 @@ public sealed class SecretVault : ISecretProtector
     public string? Unprotect(string protectedSecret)
     {
         ThrowIfLocked();
+        if (_system is null)
+            return _master?.Unprotect(protectedSecret);
         var secret = _system.Unprotect(protectedSecret);
         return secret is null || _master is null ? secret : _master.Unprotect(secret);
     }
 
-    private string Protect(string secret, AesProtector? master) => _system.Protect(master is null ? secret : master.Protect(secret));
+    private string Protect(string secret, AesProtector? master)
+    {
+        if (_system is null && master is null)
+            throw new InvalidOperationException("Sin contraseña maestra no se pueden guardar contraseñas en modo portable.");
+        var result = master is null ? secret : master.Protect(secret);
+        return _system is null ? result : _system.Protect(result);
+    }
 
     private void Rewrite(MasterKey? master, AesProtector? protector, bool keepBackup, Func<string, string, string?> convert)
     {

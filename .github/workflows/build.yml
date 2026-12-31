@@ -67,7 +67,7 @@ jobs:
         run: |
           version=$(dotnet msbuild src/RemoteConnect -getProperty:Version)
           mkdir dist
-          tar -czf "dist/RemoteConnect-$version-linux-x64.tar.gz" -C publish RemoteConnect
+          tar -czf "dist/RemoteConnect-$version-linux-x64.tar.gz" -C "$PWD/publish" RemoteConnect -C "$PWD/packaging/portable" RemoteConnect-datos
           packaging/linux/build-deb.sh "$version" publish/RemoteConnect "dist/remoteconnect_${version}_amd64.deb"
 
       - name: Probar el paquete de Linux
@@ -86,16 +86,19 @@ jobs:
         run: |
           $version = dotnet msbuild src/RemoteConnect -getProperty:Version
           New-Item dist -ItemType Directory | Out-Null
-          Compress-Archive publish/RemoteConnect.exe "dist/RemoteConnect-$version-win-x64.zip"
+          Compress-Archive publish/RemoteConnect.exe, packaging/portable/RemoteConnect-datos "dist/RemoteConnect-$version-win-x64.zip"
           $makensis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
           if (-not (Test-Path $makensis)) { choco install nsis -y --no-progress }
           & $makensis -V2 "-DVERSION=$version" "-DSOURCE=$PWD\publish\RemoteConnect.exe" "-DOUTPUT=$PWD\dist\RemoteConnect-$version-setup.exe" packaging/windows/RemoteConnect.nsi
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
-      - name: Probar el instalador de Windows
+      - name: Probar la versión portable y el instalador de Windows
         if: runner.os == 'Windows'
         shell: pwsh
-        run: packaging/windows/test-installer.ps1 (Get-Item dist/*-setup.exe).FullName
+        run: |
+          packaging/windows/test-portable.ps1 (Get-Item dist/*.zip).FullName
+          if ($LASTEXITCODE) { exit 1 }
+          packaging/windows/test-installer.ps1 (Get-Item dist/*-setup.exe).FullName
         timeout-minutes: 5
 
       - uses: actions/upload-artifact@v4

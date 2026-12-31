@@ -25,13 +25,25 @@ En la [página de versiones](https://github.com/vgege86/RemoteConnect/releases/l
 |---|---|---|
 | Windows | `RemoteConnect-…-setup.exe` | Se instala solo para tu usuario, sin permisos de administrador |
 | Debian 12 / Ubuntu 22.04 o posterior | `remoteconnect_…_amd64.deb` | `sudo apt install ./remoteconnect_…_amd64.deb` |
-| Sin instalar | `…-win-x64.zip` o `…-linux-x64.tar.gz` | Descomprimir y ejecutar |
+| Portable | `…-win-x64.zip` o `…-linux-x64.tar.gz` | Descomprimir y ejecutar |
 
 El instalador no está firmado: Windows SmartScreen puede avisar la primera vez («Más información» → «Ejecutar de todas
 formas»). Para actualizar se instala encima; las conexiones se conservan, también al desinstalar.
 
 Al abrirse, la aplicación pregunta a GitHub cuál es la última versión y, si hay una más nueva, lo indica en la barra. No
 envía datos tuyos ni descarga nada por su cuenta.
+
+### Modo portable
+
+Si junto al programa está la carpeta `RemoteConnect-datos`, que viene en la versión portable, las conexiones se guardan en
+ella y se pueden llevar en un USB entre equipos, también entre Windows y Linux. Las contraseñas dependen
+solo de la contraseña maestra, que en este modo es obligatoria. Si se borra la carpeta, el programa usa los datos de tu usuario.
+
+- Para traer las conexiones de una versión instalada: «Exportar todo…» con contraseña y, en la portable, «Importar…».
+- Para actualizar, se reemplaza el programa y se conserva la carpeta.
+- Las claves SSH y las carpetas compartidas se guardan como rutas, que pueden cambiar de un equipo a otro.
+- En cada equipo pueden quedar los certificados RDP aceptados y algunos ficheros temporales del programa, pero no tus
+  conexiones ni tus contraseñas.
 
 ## Requisitos
 
@@ -81,7 +93,7 @@ dotnet test tests/RemoteConnect.Core.Tests
 
 ## Dónde se guardan los datos
 
-En `%APPDATA%\RemoteConnect` (Windows) o `~/.config/RemoteConnect` (Linux). `connections.json` contiene las conexiones
+En `%APPDATA%\RemoteConnect` (Windows) o `~/.config/RemoteConnect` (Linux), salvo en [modo portable](#modo-portable). `connections.json` contiene las conexiones
 y `connections.json.bak` la versión anterior; `known_hosts.json`, los servidores SSH en los que confías, y
 `recent.json`, las últimas conexiones abiertas.
 

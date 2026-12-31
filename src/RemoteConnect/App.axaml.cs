@@ -27,9 +27,9 @@ public sealed class App : Application
 
     private Window CreateMainWindow(IClassicDesktopStyleApplicationLifetime desktop)
     {
-        var folder = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.Create),
-            "RemoteConnect");
+        var (folder, portable) = DataFolder.Find(
+            Path.GetDirectoryName(Environment.ProcessPath),
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.DoNotVerify));
         var storePath = Path.Combine(folder, "connections.json");
         try
         {
@@ -38,7 +38,7 @@ public sealed class App : Application
                 return MessageDialog.Standalone("RemoteConnect ya está abierto.");
 
             var store = ConnectionStore.Load(storePath);
-            var vault = new SecretVault(store, LocalSystem.CreateProtector(folder));
+            var vault = new SecretVault(store, portable ? null : LocalSystem.CreateProtector(folder));
             var hostKeys = new HostKeyStore(Path.Combine(folder, "known_hosts.json"));
             var recent = new RecentConnections(Path.Combine(folder, "recent.json"));
             if (!vault.IsLocked)
