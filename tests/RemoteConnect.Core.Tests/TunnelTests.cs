@@ -63,7 +63,7 @@ public class TunnelTests : TempFolderTest
         var tunnel = Ssh("puente");
         var target = new ConnectionProfile { Name = "rdp", Host = "srv", TunnelId = tunnel.Id };
         var source = new Category { Name = "A", Connections = [target, tunnel] };
-        var imported = CollectionFile.Import(CollectionFile.Export([source], _protector, null, out _), null);
+        var imported = CollectionFile.Import(CollectionFile.Export([source], [], _protector, null, out _), null);
         var existing = Ssh("puente");
         var store = Store(existing);
 
@@ -80,7 +80,7 @@ public class TunnelTests : TempFolderTest
         var lost = new ConnectionProfile { Name = "rdp", Host = "srv", TunnelId = Guid.NewGuid() };
         var store = Store();
 
-        CollectionImporter.Merge(store, [new("A", [new(lost)])], _protector, DuplicateAction.KeepBoth);
+        CollectionImporter.Merge(store, new([new("A", [new(lost)])]), _protector, DuplicateAction.KeepBoth);
 
         Assert.Throws<InvalidDataException>(() => store.GetTunnelPath(store.Categories[0].Connections[0]));
     }
@@ -93,7 +93,7 @@ public class TunnelTests : TempFolderTest
         var other = Ssh("ajeno");
 
         CollectionImporter.Merge(store,
-            [new("A", [new(mine with { TunnelId = other.Id, ProtectedPassword = null }), new(other)])], _protector, DuplicateAction.Replace);
+            new([new("A", [new(mine with { TunnelId = other.Id, ProtectedPassword = null }), new(other)])]), _protector, DuplicateAction.Replace);
 
         Assert.Null(store.Find(mine.Id)!.ProtectedPassword);
     }

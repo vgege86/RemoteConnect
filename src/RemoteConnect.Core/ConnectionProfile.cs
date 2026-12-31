@@ -39,6 +39,12 @@ public sealed record ConnectionProfile
     /// <summary>Contraseña cifrada con <see cref="ISecretProtector"/>; nunca en claro.</summary>
     public string? ProtectedPassword { get; init; }
 
+    /// <summary>
+    /// Credencial compartida que sustituye a <see cref="UserName"/> y <see cref="ProtectedPassword"/>;
+    /// véase <see cref="ConnectionStore.Resolve"/>.
+    /// </summary>
+    public Guid? CredentialId { get; init; }
+
     /// <summary>SSH: clave privada con la que identificarse; la contraseña guardada es entonces la de la clave.</summary>
     public string PrivateKeyPath { get; init; } = "";
 
@@ -91,7 +97,7 @@ public sealed record ConnectionProfile
             return "El usuario o las carpetas compartidas contienen caracteres no válidos.";
         if (Port is < 1 or > 65535)
             return "El puerto debe estar entre 1 y 65535.";
-        if (Protocol == ConnectionProtocol.Ssh && string.IsNullOrWhiteSpace(UserName))
+        if (Protocol == ConnectionProtocol.Ssh && CredentialId is null && string.IsNullOrWhiteSpace(UserName))
             return "SSH necesita un usuario.";
         if (DriveSharing == DriveSharing.Selected && SharedFolders.Any(f => f.Contains(',')))
             return "Las carpetas compartidas no pueden tener comas en la ruta.";
@@ -99,6 +105,10 @@ public sealed record ConnectionProfile
             return "La resolución fija debe estar entre 200 y 8192 píxeles.";
         return null;
     }
+
+    /// <summary>La conexión con el usuario y la contraseña de la credencial, ya sin referencia a ella.</summary>
+    public ConnectionProfile WithCredential(Credential credential) =>
+        this with { CredentialId = null, UserName = credential.UserName, ProtectedPassword = credential.ProtectedPassword };
 
     /// <summary>Mismo destino, camino y cuenta: una contraseña guardada para uno sirve para el otro.</summary>
     public bool HasSameTarget(ConnectionProfile other) =>

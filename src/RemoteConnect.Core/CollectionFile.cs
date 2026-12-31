@@ -8,6 +8,10 @@ public sealed record ExportedConnection(ConnectionProfile Connection, string? Pa
 
 public sealed record ExportedCategory(string Name, List<ExportedConnection> Connections);
 
+public sealed record ExportedCredential(Credential Credential, string? Password = null);
+
+public sealed record ExportedCollection(List<ExportedCategory> Categories, List<ExportedCredential>? Credentials = null);
+
 /// <summary>Se necesita una contraseña para abrir la colección, o la indicada no es correcta.</summary>
 public sealed class CollectionPasswordException(string message) : Exception(message);
 
@@ -20,7 +24,7 @@ public static class CollectionFile
     public const string Extension = ".rconnect";
 
     private const string FormatName = "RemoteConnect.Collection";
-    private const int CurrentVersion = 3;
+    private const int CurrentVersion = 4;
     private const int Iterations = 600_000;
     private const int MaxIterations = 10_000_000;
     private const int KeySize = 32;
@@ -29,20 +33,25 @@ public static class CollectionFile
     private const int TagSize = 16;
 
     /// <param name="categories">Categorías que exportar.</param>
+    /// <param name="credentials">Credenciales compartidas; solo se incluyen las que usan las conexiones exportadas.</param>
     /// <param name="protector">Para descifrar las credenciales guardadas.</param>
     /// <param name="password">Contraseña de la colección; <c>null</c> para exportar sin credenciales.</param>
-    /// <param name="unreadable">Conexiones cuya contraseña guardada no se ha podido descifrar.</param>
+    /// <param name="unreadable">Conexiones y credenciales cuya contraseña guardada no se ha podido descifrar.</param>
     public static byte[] Export(
-        IEnumerable<Category> categories, ISecretProtector protector, string? password, out List<string> unreadable)
+        IEnumerable<Category> categories, IEnumerable<Credential> credentials, ISecretProtector protector, string? password,
+        out List<string> unreadable)
     {
         var failed = new List<string>();
         var exported = categories.Select(c => new ExportedCategory(c.Name, [.. c.Connections.Select(ToExported)])).ToList();
+        var used = exported.SelectMany(c => c.Connections).Select(c => c.Connection.CredentialId).ToHashSet();
+        var shared = credentials.Where(c => used.Contains(c.Id))
+            .Select(c => new ExportedCredential(c with { ProtectedPassword = null }, Reveal(c.ProtectedPassword, c.Name))).ToList();
         unreadable = failed;
 
         if (password is null)
-            return Serialize(new Envelope(FormatName, CurrentVersion, exported, null));
+            return Serialize(new Envelope(FormatName, CurrentVersion, exported, shared));
 
-        var plain = Serialize(exported);
+        var plain = Serialize(new ExportedCollection(exported, shared));
         var salt = RandomNumberGenerator.GetBytes(SaltSize);
         var nonce = RandomNumberGenerator.GetBytes(NonceSize);
         var data = new byte[plain.Length];
@@ -51,19 +60,19 @@ public static class CollectionFile
             aes.Encrypt(nonce, plain, data, tag);
         CryptographicOperations.ZeroMemory(plain);
 
-        return Serialize(new Envelope(FormatName, CurrentVersion, null, new Encrypted(Iterations, salt, nonce, tag, data)));
+        return Serialize(new Envelope(FormatName, CurrentVersion, Encrypted: new Encrypted(Iterations, salt, nonce, tag, data)));
 
-        ExportedConnection ToExported(ConnectionProfile connection)
+        ExportedConnection ToExported(ConnectionProfile connection) =>
+            new(connection with { ProtectedPassword = null }, Reveal(connection.ProtectedPassword, connection.Name));
+
+        string? Reveal(string? stored, string name)
         {
-            string? secret = null;
-            if (password is not null && connection.ProtectedPassword is { } stored)
-            {
-                secret = protector.Unprotect(stored);
-                if (secret is null)
-                    failed.Add(connection.Name);
-            }
-
-            return new ExportedConnection(connection with { ProtectedPassword = null }, secret);
+            if (password is null || stored is null)
+                return null;
+            var secret = protector.Unprotect(stored);
+            if (secret is null)
+                failed.Add(name);
+            return secret;
         }
     }
 
@@ -71,15 +80,27 @@ public static class CollectionFile
 
     /// <exception cref="InvalidDataException">No es una colección válida.</exception>
     /// <exception cref="CollectionPasswordException">Falta la contraseña o no es correcta.</exception>
-    public static List<ExportedCategory> Import(byte[] content, string? password)
+    public static ExportedCollection Import(byte[] content, string? password)
     {
         var envelope = ReadEnvelope(content);
-        var categories = envelope.Encrypted is { } encrypted ? Decrypt(encrypted, password) : envelope.Categories;
+        var collection = envelope.Encrypted is { } encrypted ? Decrypt(encrypted, password, envelope.Version)
+            : envelope.Categories is { } plain ? new ExportedCollection(plain, envelope.Credentials)
+            : null;
         // El deserializador garantiza las propiedades no nulas, pero no los elementos de las listas.
-        if (categories is null || categories.Exists(c => c is null || c.Connections.Exists(e => e is null)))
+        if (collection is null || collection.Categories.Exists(c => c is null || c.Connections.Exists(e => e is null))
+            || collection.Credentials?.Exists(c => c is null) == true)
             throw Invalid();
 
-        foreach (var category in categories)
+        var credentials = new Dictionary<Guid, Credential>();
+        foreach (var (credential, _) in collection.Credentials ?? [])
+        {
+            if (credential.Validate() is { } problem)
+                throw new InvalidDataException($"La credencial «{credential.Name}» no es válida: {problem}");
+            if (!credentials.TryAdd(credential.Id, credential))
+                throw Invalid();
+        }
+
+        foreach (var category in collection.Categories)
         {
             if (string.IsNullOrWhiteSpace(category.Name))
                 throw new InvalidDataException("La colección contiene una categoría sin nombre.");
@@ -87,13 +108,16 @@ public static class CollectionFile
             {
                 if (connection.Validate() is { } problem)
                     throw new InvalidDataException($"La conexión «{connection.Name}» no es válida: {problem}");
+                // Sin comprobarlo, la conexión podría acabar usando una credencial que ya esté en este equipo.
+                if (connection.CredentialId is { } id && !credentials.ContainsKey(id))
+                    throw new InvalidDataException($"La conexión «{connection.Name}» no es válida: falta su credencial compartida.");
             }
         }
 
-        return categories;
+        return collection;
     }
 
-    private static List<ExportedCategory>? Decrypt(Encrypted encrypted, string? password)
+    private static ExportedCollection? Decrypt(Encrypted encrypted, string? password, int version)
     {
         if (string.IsNullOrEmpty(password))
             throw new CollectionPasswordException("La colección está protegida con contraseña.");
@@ -112,9 +136,12 @@ public static class CollectionFile
             throw new CollectionPasswordException("La contraseña no es correcta o el fichero ha sido modificado.");
         }
 
-        var categories = Deserialize<List<ExportedCategory>>(plain);
+        // Antes de la versión 4 no había credenciales compartidas: solo la lista de categorías.
+        var collection = version >= 4 ? Deserialize<ExportedCollection>(plain)
+            : Deserialize<List<ExportedCategory>>(plain) is { } categories ? new ExportedCollection(categories)
+            : null;
         CryptographicOperations.ZeroMemory(plain);
-        return categories;
+        return collection;
     }
 
     private static Envelope ReadEnvelope(byte[] content)
@@ -148,7 +175,8 @@ public static class CollectionFile
         new("El fichero no es una colección de RemoteConnect válida.", inner);
 
     private sealed record Envelope(
-        string Format, int Version, List<ExportedCategory>? Categories = null, Encrypted? Encrypted = null);
+        string Format, int Version, List<ExportedCategory>? Categories = null, List<ExportedCredential>? Credentials = null,
+        Encrypted? Encrypted = null);
 
     private sealed record Encrypted(int Iterations, byte[] Salt, byte[] Nonce, byte[] Tag, byte[] Data);
 }

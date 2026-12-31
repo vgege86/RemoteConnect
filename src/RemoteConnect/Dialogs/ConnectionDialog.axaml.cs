@@ -11,10 +11,15 @@ public sealed partial class ConnectionDialog : Window
     private readonly ConnectionProfile _original;
     private readonly ISecretProtector _protector;
     private readonly string _originalPassword;
+    private readonly ConnectionStore _store;
+    private readonly Func<Window, Credential, Task<Credential?>> _editCredential;
 
-    public ConnectionDialog(ConnectionProfile connection, string category, IEnumerable<string> categories, ISecretProtector protector,
-        IEnumerable<ConnectionProfile> tunnels)
+    /// <param name="editCredential">Pide los datos de una credencial compartida y la guarda.</param>
+    public ConnectionDialog(ConnectionProfile connection, string category, ConnectionStore store, ISecretProtector protector,
+        Func<Window, Credential, Task<Credential?>> editCredential)
     {
+        _store = store;
+        _editCredential = editCredential;
         _original = connection;
         _protector = protector;
         _originalPassword = connection.ProtectedPassword is { } stored ? protector.Unprotect(stored) ?? "" : "";
@@ -25,18 +30,19 @@ public sealed partial class ConnectionDialog : Window
         PortBox.Value = connection.Port;
         ProtocolBox.SelectedIndex = (int)connection.Protocol;
         NameBox.Text = connection.Name;
-        CategoryBox.ItemsSource = categories.ToList();
+        CategoryBox.ItemsSource = store.Categories.Select(c => c.Name).ToList();
         CategoryBox.Text = category;
         HostBox.Text = connection.Host;
         KeyBox.Text = connection.PrivateKeyPath;
         ViewOnlyBox.IsChecked = connection.ViewOnly;
-        var choices = new List<TunnelChoice> { new(null, "Ninguno: conexión directa") };
-        choices.AddRange(tunnels.OrderBy(t => t.Name, StringComparer.CurrentCultureIgnoreCase).Select(t => new TunnelChoice(t.Id, $"{t.Name} ({t.Address})")));
+        var choices = new List<Choice> { new(null, "Ninguno: conexión directa") };
+        choices.AddRange(store.GetPossibleTunnels(connection).OrderBy(t => t.Name, StringComparer.CurrentCultureIgnoreCase).Select(t => new Choice(t.Id, $"{t.Name} ({t.Address})")));
         // Uno eliminado sigue a la vista: guardar no debe convertirla en directa sin que se note.
         if (choices.TrueForAll(c => c.Id != connection.TunnelId))
-            choices.Add(new TunnelChoice(connection.TunnelId, "(ya no existe)"));
+            choices.Add(new Choice(connection.TunnelId, "(ya no existe)"));
         TunnelBox.ItemsSource = choices;
         TunnelBox.SelectedItem = choices.Find(c => c.Id == connection.TunnelId);
+        FillCredentials(connection.CredentialId);
         UserBox.Text = connection.UserName;
         PasswordBox.Text = _originalPassword;
         DescriptionBox.Text = connection.Description;
@@ -69,16 +75,54 @@ public sealed partial class ConnectionDialog : Window
         if (e.RemovedItems.Count > 0 && ProtocolBox.ItemsSource is string[] names
             && PortBox.Value == ConnectionProfile.DefaultPort((ConnectionProtocol)Array.IndexOf(names, e.RemovedItems[0])))
             PortBox.Value = ConnectionProfile.DefaultPort(Protocol);
+        // La cuenta de los otros tipos no suele ser la de VNC, que además la protege mucho peor.
+        if (e.RemovedItems.Count > 0 && Protocol == ConnectionProtocol.Vnc)
+            CredentialBox.SelectedIndex = 0;
 
         bool rdp = Protocol == ConnectionProtocol.Rdp, vnc = Protocol == ConnectionProtocol.Vnc, ssh = Protocol == ConnectionProtocol.Ssh;
-        UserLabel.IsVisible = UserBox.IsVisible = !vnc;
         UserBox.PlaceholderText = rdp ? @"usuario o DOMINIO\usuario" : null;
         KeyLabel.IsVisible = KeyPanel.IsVisible = ssh;
         VncNote.IsVisible = ViewOnlyBox.IsVisible = vnc;
         ResourcesTitle.IsVisible = ClipboardBox.IsVisible = ScreenPanel.IsVisible = !ssh;
         PrintersBox.IsVisible = DrivesPanel.IsVisible = KeysBox.IsVisible = rdp;
         AdvancedTitle.IsVisible = VerifyBox.IsVisible = !vnc;
+        UpdateAccount();
         UpdateFolders();
+    }
+
+    private Guid? CredentialId => (CredentialBox.SelectedItem as Choice)?.Id;
+
+    private void FillCredentials(Guid? selected)
+    {
+        var choices = new List<Choice> { new(null, "Propia de esta conexión") };
+        choices.AddRange(_store.Credentials.OrderBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase)
+            .Select(c => new Choice(c.Id, c.UserName.Length > 0 ? $"{c.Name} ({c.UserName})" : c.Name)));
+        CredentialBox.ItemsSource = choices;
+        CredentialBox.SelectedItem = choices.Find(c => c.Id == selected) ?? choices[0];
+    }
+
+    private void OnCredentialChanged(object? sender, SelectionChangedEventArgs e) => UpdateAccount();
+
+    private void UpdateAccount()
+    {
+        var own = CredentialId is null;
+        UserLabel.IsVisible = UserBox.IsVisible = own && Protocol != ConnectionProtocol.Vnc;
+        PasswordLabel.IsVisible = PasswordBox.IsVisible = own;
+        CredentialButton.Content = own ? "Compartir…" : "Editar…";
+        ToolTip.SetTip(CredentialButton, own ? "Crear una credencial para usarla en varias conexiones" : "Cambiarla en todas las conexiones que la usan");
+    }
+
+    private async void OnCredentialButton(object? sender, RoutedEventArgs e)
+    {
+        var password = PasswordBox.Text ?? "";
+        var credential = _store.Credentials.Find(c => c.Id == CredentialId) ?? new Credential
+        {
+            Name = CategoryBox.Text?.Trim() ?? "",
+            UserName = UserBox.IsVisible ? UserBox.Text?.Trim() ?? "" : "",
+            ProtectedPassword = password.Length > 0 ? _protector.Protect(password) : null,
+        };
+        if (await _editCredential(this, credential) is { } saved)
+            FillCredentials(saved.Id);
     }
 
     private async void OnChooseKey(object? sender, RoutedEventArgs e)
@@ -88,7 +132,7 @@ public sealed partial class ConnectionDialog : Window
             KeyBox.Text = path;
     }
 
-    private sealed record TunnelChoice(Guid? Id, string Name)
+    private sealed record Choice(Guid? Id, string Name)
     {
         public override string ToString() => Name;
     }
@@ -125,12 +169,14 @@ public sealed partial class ConnectionDialog : Window
             Name = NameBox.Text?.Trim() ?? "",
             Host = HostBox.Text?.Trim() ?? "",
             Port = (int)(PortBox.Value ?? ConnectionProfile.DefaultPort(Protocol)),
-            UserName = Protocol == ConnectionProtocol.Vnc ? "" : UserBox.Text?.Trim() ?? "",
+            CredentialId = CredentialId,
+            UserName = CredentialId is not null || Protocol == ConnectionProtocol.Vnc ? "" : UserBox.Text?.Trim() ?? "",
             PrivateKeyPath = Protocol == ConnectionProtocol.Ssh ? KeyBox.Text?.Trim() ?? "" : "",
-            TunnelId = (TunnelBox.SelectedItem as TunnelChoice)?.Id,
+            TunnelId = (TunnelBox.SelectedItem as Choice)?.Id,
             ViewOnly = ViewOnlyBox.IsChecked == true,
             // Sin cambios se conserva lo guardado, incluso si aquí no se ha podido descifrar.
-            ProtectedPassword = password == _originalPassword ? _original.ProtectedPassword
+            ProtectedPassword = CredentialId is not null ? null
+                : password == _originalPassword ? _original.ProtectedPassword
                 : password.Length == 0 ? null
                 : _protector.Protect(password),
             Description = DescriptionBox.Text?.Trim() ?? "",

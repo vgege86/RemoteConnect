@@ -5,17 +5,21 @@ namespace RemoteConnect.Core;
 /// <summary>Colección de conexiones guardada en un fichero JSON.</summary>
 public sealed class ConnectionStore
 {
-    private const int CurrentVersion = 3;
+    private const int CurrentVersion = 4;
 
     private readonly string _path;
 
-    private ConnectionStore(string path, List<Category> categories)
+    private ConnectionStore(string path, List<Category> categories, List<Credential> credentials)
     {
         _path = path;
         Categories = categories;
+        Credentials = credentials;
     }
 
     public List<Category> Categories { get; }
+
+    /// <summary>Credenciales que comparten varias conexiones.</summary>
+    public List<Credential> Credentials { get; }
 
     public static string BackupPath(string path) => path + ".bak";
 
@@ -24,7 +28,7 @@ public sealed class ConnectionStore
     public static ConnectionStore Load(string path)
     {
         if (!File.Exists(path))
-            return new ConnectionStore(path, []);
+            return new ConnectionStore(path, [], []);
 
         StoreFile? file;
         try
@@ -37,12 +41,13 @@ public sealed class ConnectionStore
         }
 
         // El deserializador garantiza las propiedades no nulas, pero no los elementos de las listas.
-        if (file is null || file.Categories.Exists(c => c is null || c.Connections.Exists(e => e is null)))
+        if (file is null || file.Categories.Exists(c => c is null || c.Connections.Exists(e => e is null))
+            || file.Credentials?.Exists(c => c is null) == true)
             throw new InvalidDataException("El fichero de conexiones está dañado.");
         if (file.Version > CurrentVersion)
             throw new InvalidDataException("El fichero de conexiones es de una versión más reciente de RemoteConnect.");
 
-        return new ConnectionStore(path, file.Categories);
+        return new ConnectionStore(path, file.Categories, file.Credentials ?? []);
     }
 
     /// <summary>Guarda de forma atómica y conserva la versión anterior como <c>.bak</c>.</summary>
@@ -56,7 +61,7 @@ public sealed class ConnectionStore
             options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
         using (var stream = new FileStream(temp, options))
         {
-            JsonSerializer.Serialize(stream, new StoreFile(CurrentVersion, Categories), JsonDefaults.Options);
+            JsonSerializer.Serialize(stream, new StoreFile(CurrentVersion, Categories, Credentials), JsonDefaults.Options);
             stream.Flush(flushToDisk: true);
         }
 
@@ -104,6 +109,44 @@ public sealed class ConnectionStore
     public ConnectionProfile? Find(Guid connectionId) =>
         Categories.SelectMany(c => c.Connections).FirstOrDefault(c => c.Id == connectionId);
 
+    public Credential? FindCredential(string name) =>
+        Credentials.Find(c => string.Equals(c.Name, name.Trim(), StringComparison.CurrentCultureIgnoreCase));
+
+    /// <summary>Añade la credencial, o la sustituye si ya existe su Id.</summary>
+    public void PutCredential(Credential credential)
+    {
+        var index = Credentials.FindIndex(c => c.Id == credential.Id);
+        if (index >= 0)
+            Credentials[index] = credential;
+        else
+            Credentials.Add(credential);
+    }
+
+    public IEnumerable<ConnectionProfile> GetCredentialUsers(Guid credentialId) =>
+        Categories.SelectMany(c => c.Connections).Where(c => c.CredentialId == credentialId);
+
+    /// <summary>La conexión con el usuario y la contraseña que le tocan, sean suyos o de una credencial compartida.</summary>
+    /// <exception cref="InvalidDataException">La credencial ya no existe o le falta el usuario que necesita SSH.</exception>
+    public ConnectionProfile Resolve(ConnectionProfile connection)
+    {
+        if (connection.CredentialId is not { } id)
+            return connection;
+        var credential = Credentials.Find(c => c.Id == id)
+            ?? throw new InvalidDataException($"La credencial compartida de «{connection.Name}» ya no existe. Edita la conexión y elige otra.");
+        var resolved = connection.WithCredential(credential);
+        return resolved.Validate() is { } problem
+            ? throw new InvalidDataException($"No se puede usar la credencial «{credential.Name}» en «{connection.Name}»: {problem}")
+            : resolved;
+    }
+
+    /// <summary>Credencial que usan todas las conexiones RDP y SSH de la categoría, si es la misma.</summary>
+    public Guid? GetCommonCredential(string categoryName)
+    {
+        var used = FindCategory(categoryName)?.Connections
+            .Where(c => c.Protocol != ConnectionProtocol.Vnc).Select(c => c.CredentialId).Distinct().ToList();
+        return used is [{ } id] && Credentials.Exists(c => c.Id == id) ? id : null;
+    }
+
     /// <summary>Conexiones SSH que hay que encadenar para llegar al equipo, en orden desde este.</summary>
     /// <exception cref="InvalidDataException">Falta alguna o forman un círculo.</exception>
     public IReadOnlyList<ConnectionProfile> GetTunnelPath(ConnectionProfile connection)
@@ -144,5 +187,5 @@ public sealed class ConnectionStore
         return false;
     }
 
-    private sealed record StoreFile(int Version, List<Category> Categories);
+    private sealed record StoreFile(int Version, List<Category> Categories, List<Credential>? Credentials = null);
 }

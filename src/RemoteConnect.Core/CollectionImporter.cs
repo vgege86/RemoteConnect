@@ -18,12 +18,14 @@ public static class CollectionImporter
 
     /// <summary>Mezcla la colección en <paramref name="store"/>; no la guarda en disco.</summary>
     public static ImportResult Merge(
-        ConnectionStore store, IEnumerable<ExportedCategory> categories, ISecretProtector protector, DuplicateAction onDuplicate)
+        ConnectionStore store, ExportedCollection collection, ISecretProtector protector, DuplicateAction onDuplicate)
     {
         int added = 0, replaced = 0, skipped = 0;
         var pending = new List<(Category Target, ExportedConnection Source, ConnectionProfile? Current)>();
         var ids = new Dictionary<Guid, Guid>();
-        foreach (var category in categories)
+        var credentials = (collection.Credentials ?? []).ToDictionary(c => c.Credential.Id);
+        var credentialIds = new Dictionary<Guid, Guid>();
+        foreach (var category in collection.Categories)
         {
             var target = store.GetOrAddCategory(category.Name);
             // Solo cuentan como duplicadas las que ya estaban antes de importar.
@@ -54,21 +56,61 @@ public static class CollectionImporter
                 TunnelId = imported.TunnelId is { } tunnel ? ids.GetValueOrDefault(tunnel, tunnel) : null,
             };
 
+            var shared = imported.CredentialId is { } id ? credentials[id] : null;
             if (current is null)
             {
-                target.Connections.Add(incoming);
+                target.Connections.Add(WithSharedCredential(incoming));
                 added++;
                 continue;
             }
 
-            // La contraseña guardada solo se conserva si sigue yendo al mismo equipo y cuenta:
-            // un fichero ajeno no debe poder redirigirla a otro servidor.
-            var keep = incoming.HasSameTarget(current) ? current.ProtectedPassword : null;
-            store.Put(incoming with { ProtectedPassword = protectedPassword ?? keep }, target.Name);
+            // Si el fichero no trae contraseña se conserva la guardada, sea propia o compartida, pero solo si sigue
+            // yendo al mismo equipo y cuenta: un fichero ajeno no debe poder redirigirla a otro servidor.
+            var account = store.Credentials.Find(c => c.Id == current.CredentialId);
+            var resolved = account is null ? current : current.WithCredential(account);
+            var incomingAccount = shared is null ? incoming : incoming.WithCredential(shared.Credential);
+            var keep = string.IsNullOrEmpty(shared is null ? password : shared.Password)
+                && resolved.ProtectedPassword is not null && incomingAccount.HasSameTarget(resolved);
+            store.Put(keep
+                ? incoming with { CredentialId = current.CredentialId, UserName = current.UserName, ProtectedPassword = current.ProtectedPassword }
+                : WithSharedCredential(incoming), target.Name);
             replaced++;
         }
 
         return new ImportResult(added, replaced, skipped);
+
+        ConnectionProfile WithSharedCredential(ConnectionProfile connection)
+        {
+            if (connection.CredentialId is not { } id)
+                return connection;
+            if (!credentialIds.TryGetValue(id, out var local))
+                credentialIds[id] = local = AddCredential(store, credentials[id], protector);
+            return connection with { CredentialId = local };
+        }
+    }
+
+    /// <summary>
+    /// Añade la credencial con otro nombre si ya está cogido. Solo se aprovecha la existente si el fichero demuestra
+    /// conocer su contraseña: si no, un fichero ajeno podría hacer que se enviara a sus servidores.
+    /// </summary>
+    private static Guid AddCredential(ConnectionStore store, ExportedCredential exported, ISecretProtector protector)
+    {
+        var (credential, password) = exported;
+        var hasPassword = !string.IsNullOrEmpty(password);
+        if (hasPassword && store.Credentials.Find(c =>
+                string.Equals(c.UserName, credential.UserName, StringComparison.OrdinalIgnoreCase)
+                && c.ProtectedPassword is { } stored && protector.Unprotect(stored) == password) is { } same)
+            return same.Id;
+
+        var name = credential.Name;
+        for (var i = 2; store.FindCredential(name) is not null; i++)
+            name = $"{credential.Name} ({i})";
+        var added = credential with
+        {
+            Id = Guid.NewGuid(), Name = name, ProtectedPassword = hasPassword ? protector.Protect(password!) : null,
+        };
+        store.PutCredential(added);
+        return added.Id;
     }
 
     private static ConnectionProfile? FindByName(Category? category, string name) =>

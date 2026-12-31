@@ -11,6 +11,7 @@
     <StackPanel x:Name="Toolbar" DockPanel.Dock="Top" Orientation="Horizontal" Margin="4" Spacing="2">
       <Button Classes="flat" Content="Nueva conexión" Click="OnNewConnection" />
       <Button Classes="flat" Content="Nueva categoría" Click="OnNewCategory" />
+      <Button Classes="flat" Content="Credenciales…" Click="OnCredentials" />
       <Button Classes="flat" Content="Importar…" Click="OnImport" />
       <Button Classes="flat" Content="Exportar todo…" Click="OnExportAll" />
     </StackPanel>
@@ -41,6 +42,7 @@
                 <Panel.ContextMenu>
                   <ContextMenu>
                     <MenuItem Header="Nueva conexión aquí…" Click="OnNewConnectionInCategory" />
+                    <MenuItem Header="Usar una credencial en todas…" Click="OnShareCredential" />
                     <MenuItem Header="Cambiar nombre…" Click="OnRenameCategory" />
                     <MenuItem Header="Exportar…" Click="OnExportCategory" />
                     <Separator />

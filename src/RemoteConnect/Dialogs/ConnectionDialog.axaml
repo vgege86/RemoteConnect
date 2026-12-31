@@ -22,7 +22,7 @@
     <ScrollViewer>
       <StackPanel Spacing="8" Margin="0,0,14,0">
         <!-- Sin RowSpacing, que dejaría hueco también en las filas ocultas. -->
-        <Grid Classes="form" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
+        <Grid Classes="form" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
           <TextBlock Classes="label" Text="Tipo" />
           <ComboBox Grid.Column="1" x:Name="ProtocolBox" HorizontalAlignment="Stretch" SelectionChanged="OnProtocolChanged" />
           <TextBlock Grid.Row="1" Classes="label" Text="Nombre" />
@@ -36,19 +36,24 @@
             <TextBlock Grid.Column="1" Text="Puerto" VerticalAlignment="Center" Margin="12,0" />
             <NumericUpDown Grid.Column="2" x:Name="PortBox" Minimum="1" Maximum="65535" FormatString="0" ShowButtonSpinner="False" />
           </Grid>
-          <TextBlock Grid.Row="4" x:Name="UserLabel" Classes="label" Text="Usuario" />
-          <TextBox Grid.Row="4" Grid.Column="1" x:Name="UserBox" />
-          <TextBlock Grid.Row="5" x:Name="KeyLabel" Classes="label" Text="Clave privada" />
-          <DockPanel Grid.Row="5" Grid.Column="1" x:Name="KeyPanel">
+          <TextBlock Grid.Row="4" Classes="label" Text="Credencial" />
+          <DockPanel Grid.Row="4" Grid.Column="1">
+            <Button x:Name="CredentialButton" DockPanel.Dock="Right" Margin="8,0,0,0" Click="OnCredentialButton" />
+            <ComboBox x:Name="CredentialBox" HorizontalAlignment="Stretch" SelectionChanged="OnCredentialChanged" />
+          </DockPanel>
+          <TextBlock Grid.Row="5" x:Name="UserLabel" Classes="label" Text="Usuario" />
+          <TextBox Grid.Row="5" Grid.Column="1" x:Name="UserBox" />
+          <TextBlock Grid.Row="6" x:Name="KeyLabel" Classes="label" Text="Clave privada" />
+          <DockPanel Grid.Row="6" Grid.Column="1" x:Name="KeyPanel">
             <Button DockPanel.Dock="Right" Content="Elegir…" Margin="8,0,0,0" Click="OnChooseKey" />
             <TextBox x:Name="KeyBox" PlaceholderText="Opcional; la contraseña será la de la clave" />
           </DockPanel>
-          <TextBlock Grid.Row="7" Classes="label" Text="Túnel SSH" />
-          <ComboBox Grid.Row="7" Grid.Column="1" x:Name="TunnelBox" HorizontalAlignment="Stretch" />
-          <TextBlock Grid.Row="6" Classes="label" Text="Contraseña" />
-          <TextBox Grid.Row="6" Grid.Column="1" x:Name="PasswordBox" PasswordChar="●" PlaceholderText="Vacía: se pedirá al conectar" />
-          <TextBlock Grid.Row="8" Classes="label" Text="Descripción" VerticalAlignment="Top" Margin="0,12,12,0" />
-          <TextBox Grid.Row="8" Grid.Column="1" x:Name="DescriptionBox" AcceptsReturn="True" TextWrapping="Wrap" Height="70" />
+          <TextBlock Grid.Row="8" Classes="label" Text="Túnel SSH" />
+          <ComboBox Grid.Row="8" Grid.Column="1" x:Name="TunnelBox" HorizontalAlignment="Stretch" />
+          <TextBlock Grid.Row="7" x:Name="PasswordLabel" Classes="label" Text="Contraseña" />
+          <TextBox Grid.Row="7" Grid.Column="1" x:Name="PasswordBox" PasswordChar="●" PlaceholderText="Vacía: se pedirá al conectar" />
+          <TextBlock Grid.Row="9" Classes="label" Text="Descripción" VerticalAlignment="Top" Margin="0,12,12,0" />
+          <TextBox Grid.Row="9" Grid.Column="1" x:Name="DescriptionBox" AcceptsReturn="True" TextWrapping="Wrap" Height="70" />
         </Grid>
 
         <TextBlock x:Name="VncNote" Classes="muted"

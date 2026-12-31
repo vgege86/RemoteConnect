@@ -31,7 +31,8 @@ public sealed partial class MainWindow : Window
         _store = store;
         _protector = protector;
         _services = new SessionServices(
-            hostKeys, (title, label) => InputDialog.AskPasswordAsync(this, title, label), GetPasswordAsync, store.GetTunnelPath);
+            hostKeys, (title, label) => InputDialog.AskPasswordAsync(this, title, label), GetPasswordAsync,
+            connection => [.. store.GetTunnelPath(connection).Select(store.Resolve)]);
         InitializeComponent();
         Tabs.ItemsSource = _sessions;
         RefreshTree();
@@ -90,7 +91,10 @@ public sealed partial class MainWindow : Window
             return;
         DetailsName.Text = connection.Name;
         var tunnel = connection.TunnelId is { } id ? $"a través de «{_store.Find(id)?.Name ?? "?"}»" : "";
-        DetailsAddress.Text = string.Join('\n', new[] { connection.Address, tunnel, connection.UserName }.Where(line => line.Length > 0));
+        var account = connection.CredentialId is { } shared
+            ? $"credencial «{_store.Credentials.Find(c => c.Id == shared)?.Name ?? "?"}»"
+            : connection.UserName;
+        DetailsAddress.Text = string.Join('\n', new[] { connection.Address, tunnel, account }.Where(line => line.Length > 0));
         DetailsDescription.Text = connection.Description;
     }
 
@@ -111,7 +115,7 @@ public sealed partial class MainWindow : Window
     // ---- Conexiones y categorías ----
 
     private async void OnNewConnection(object? sender, RoutedEventArgs e) =>
-        await EditAsync(new ConnectionProfile(), Tree.SelectedItem switch
+        await CreateAsync(Tree.SelectedItem switch
         {
             CategoryNode node => node.Name,
             ConnectionNode node => node.Category.Name,
@@ -119,7 +123,10 @@ public sealed partial class MainWindow : Window
         });
 
     private async void OnNewConnectionInCategory(object? sender, RoutedEventArgs e) =>
-        await EditAsync(new ConnectionProfile(), Node<CategoryNode>(sender).Name);
+        await CreateAsync(Node<CategoryNode>(sender).Name);
+
+    private Task CreateAsync(string category) =>
+        EditAsync(new ConnectionProfile { CredentialId = _store.GetCommonCredential(category) }, category);
 
     private async void OnEditConnection(object? sender, RoutedEventArgs e)
     {
@@ -135,8 +142,7 @@ public sealed partial class MainWindow : Window
 
     private async Task<bool> EditAsync(ConnectionProfile connection, string category)
     {
-        var dialog = new ConnectionDialog(connection, category, _store.Categories.Select(c => c.Name), _protector,
-            _store.GetPossibleTunnels(connection));
+        var dialog = new ConnectionDialog(connection, category, _store, _protector, EditCredentialAsync);
         if (await dialog.ShowDialog<ConnectionDialog.Result?>(this) is not { } result)
             return false;
         _store.Put(result.Connection, result.Category);
@@ -207,6 +213,68 @@ public sealed partial class MainWindow : Window
         {
             await MessageDialog.ShowAsync(this, $"No se han podido guardar los cambios en disco: {ex.Message}");
         }
+    }
+
+    // ---- Credenciales compartidas ----
+
+    private async void OnCredentials(object? sender, RoutedEventArgs e)
+    {
+        await PickCredentialAsync(null);
+        RefreshTree();
+    }
+
+    private async void OnShareCredential(object? sender, RoutedEventArgs e)
+    {
+        var category = Node<CategoryNode>(sender).Category;
+        // Las claves SSH tienen su propia contraseña y la de VNC no suele ser la de la cuenta.
+        List<ConnectionProfile> Affected() =>
+            [.. category.Connections.Where(c => c.Protocol != ConnectionProtocol.Vnc && c.PrivateKeyPath.Length == 0)];
+        if (Affected().Count == 0)
+        {
+            await MessageDialog.ShowAsync(this, $"«{category.Name}» no tiene conexiones RDP, ni SSH con contraseña.");
+            return;
+        }
+
+        var picked = await PickCredentialAsync(
+            $"Elige la credencial para las conexiones RDP y SSH de «{category.Name}» ({Affected().Count}). Sustituirá al usuario y la "
+            + "contraseña que tengan ahora. Las VNC y las que usan clave privada no cambian.");
+        if (picked is not null)
+        {
+            foreach (var connection in Affected())
+                _store.Put(connection with { CredentialId = picked.Id, UserName = "", ProtectedPassword = null }, category.Name);
+            await SaveAsync();
+        }
+
+        RefreshTree();
+    }
+
+    private Task<Credential?> PickCredentialAsync(string? message) =>
+        new CredentialsDialog(_store, EditCredentialAsync, DeleteCredentialAsync, message).ShowDialog<Credential?>(this);
+
+    private async Task<Credential?> EditCredentialAsync(Window owner, Credential credential)
+    {
+        var dialog = new CredentialDialog(credential, _protector, name => _store.FindCredential(name) is { } other && other.Id != credential.Id);
+        if (await dialog.ShowDialog<Credential?>(owner) is not { } result)
+            return null;
+        _store.PutCredential(result);
+        await SaveAsync();
+        return result;
+    }
+
+    private async Task DeleteCredentialAsync(Window owner, Credential credential)
+    {
+        var users = _store.GetCredentialUsers(credential.Id).Select(c => c.Name).ToList();
+        if (users.Count > 0)
+        {
+            await MessageDialog.ShowAsync(owner,
+                $"No se puede eliminar «{credential.Name}» porque la usan: {string.Join(", ", users)}.\n\nElige antes otra credencial en ellas.");
+            return;
+        }
+
+        if (!await MessageDialog.ConfirmAsync(owner, $"¿Eliminar la credencial «{credential.Name}»?", "Eliminar"))
+            return;
+        _store.Credentials.Remove(credential);
+        await SaveAsync();
     }
 
     // ---- Importar y exportar ----
@@ -286,7 +354,7 @@ public sealed partial class MainWindow : Window
 
         try
         {
-            var content = CollectionFile.Export(categories, _protector, options.Password, out var unreadable);
+            var content = CollectionFile.Export(categories, _store.Credentials, _protector, options.Password, out var unreadable);
             await using (var stream = await file.OpenWriteAsync())
             {
                 stream.SetLength(0);
@@ -320,11 +388,11 @@ public sealed partial class MainWindow : Window
             await using (var stream = await files[0].OpenReadAsync())
                 await stream.CopyToAsync(content);
 
-            if (await ReadCollectionAsync(content.ToArray()) is not { } categories)
+            if (await ReadCollectionAsync(content.ToArray()) is not { } collection)
                 return;
 
             var action = DuplicateAction.KeepBoth;
-            var duplicates = CollectionImporter.CountDuplicates(_store, categories);
+            var duplicates = CollectionImporter.CountDuplicates(_store, collection.Categories);
             if (duplicates > 0)
             {
                 var choice = await MessageDialog.ChooseAsync(this,
@@ -335,11 +403,15 @@ public sealed partial class MainWindow : Window
                 action = choice switch { 0 => DuplicateAction.Replace, 1 => DuplicateAction.KeepBoth, _ => DuplicateAction.Skip };
             }
 
-            var result = CollectionImporter.Merge(_store, categories, _protector, action);
+            var known = _store.Credentials.Select(c => c.Id).ToHashSet();
+            var result = CollectionImporter.Merge(_store, collection, _protector, action);
             await SaveAsync();
             RefreshTree();
-            await MessageDialog.ShowAsync(this,
-                $"Importación terminada.\n\nNuevas: {result.Added}\nReemplazadas: {result.Replaced}\nOmitidas: {result.Skipped}");
+            var message = $"Importación terminada.\n\nNuevas: {result.Added}\nReemplazadas: {result.Replaced}\nOmitidas: {result.Skipped}";
+            var incomplete = _store.Credentials.Where(c => !known.Contains(c.Id) && c.ProtectedPassword is null).Select(c => c.Name).ToList();
+            if (incomplete.Count > 0)
+                message += $"\n\nCredenciales sin contraseña, que puedes poner en «Credenciales…»: {string.Join(", ", incomplete)}.";
+            await MessageDialog.ShowAsync(this, message);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
         {
@@ -347,17 +419,17 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private async Task<List<ExportedCategory>?> ReadCollectionAsync(byte[] content)
+    private async Task<ExportedCollection?> ReadCollectionAsync(byte[] content)
     {
         if (!CollectionFile.IsEncrypted(content))
             return CollectionFile.Import(content, null);
 
-        List<ExportedCategory>? categories = null;
+        ExportedCollection? collection = null;
         await InputDialog.AskPasswordAsync(this, "Colección protegida", "Contraseña de la colección", text =>
         {
             try
             {
-                categories = CollectionFile.Import(content, text);
+                collection = CollectionFile.Import(content, text);
                 return null;
             }
             catch (CollectionPasswordException ex)
@@ -365,7 +437,7 @@ public sealed partial class MainWindow : Window
                 return ex.Message;
             }
         });
-        return categories;
+        return collection;
     }
 
     // ---- Sesiones ----
@@ -390,7 +462,9 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        var tab = new SessionTab(connection, _services);
+        if (await PrepareAsync(connection) is not var (resolved, password))
+            return;
+        var tab = new SessionTab(resolved, _services);
         tab.CloseRequested += Close;
         tab.ReconnectRequested += async t => await StartAsync(t);
         tab.EditRequested += async t =>
@@ -400,22 +474,34 @@ public sealed partial class MainWindow : Window
                 await StartAsync(t);
         };
 
-        var (accepted, password) = await GetPasswordAsync(connection);
-        if (!accepted)
-            return;
         _sessions.Add(tab);
         SessionArea.Children.Add(tab.View);
         Tabs.SelectedItem = tab;
-        tab.Start(connection, password);
+        tab.Start(resolved, password);
         UpdateSessionArea();
     }
 
     private async Task StartAsync(SessionTab tab)
     {
-        var connection = Current(tab);
+        if (await PrepareAsync(Current(tab)) is var (resolved, password))
+            tab.Start(resolved, password);
+    }
+
+    /// <summary>Usuario y contraseña con los que conectar; <c>null</c> si faltan o se cancela.</summary>
+    private async Task<(ConnectionProfile Connection, string? Password)?> PrepareAsync(ConnectionProfile connection)
+    {
+        try
+        {
+            connection = _store.Resolve(connection);
+        }
+        catch (InvalidDataException ex)
+        {
+            await MessageDialog.ShowAsync(this, ex.Message);
+            return null;
+        }
+
         var (accepted, password) = await GetPasswordAsync(connection);
-        if (accepted)
-            tab.Start(connection, password);
+        return accepted ? (connection, password) : null;
     }
 
     /// <summary>La versión guardada, por si se ha editado con la pestaña abierta.</summary>

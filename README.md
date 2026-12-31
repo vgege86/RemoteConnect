@@ -4,6 +4,7 @@ Gestor de conexiones de Escritorio remoto (RDP), VNC y consola SSH para Windows 
 
 - Conexiones con descripción, agrupadas por categorías o clientes, y buscador.
 - Contraseñas guardadas y cifradas: no se piden en cada conexión.
+- Credenciales compartidas: una cuenta para todas las máquinas de un cliente, que se cambia una sola vez.
 - Sesiones en pestañas, dentro de la propia ventana, y pantalla completa.
 - Resolución adaptativa: el escritorio remoto sigue el tamaño de la ventana.
 - RDP: portapapeles, impresoras y unidades o carpetas locales compartidas.
@@ -62,6 +63,13 @@ y `connections.json.bak` la versión anterior; `known_hosts.json`, los servidore
 
 Las colecciones exportadas (`.rconnect`) sin contraseña no incluyen credenciales, pero sí equipos y usuarios legibles.
 Con contraseña van cifradas por completo e incluyen las credenciales.
+
+## Credenciales compartidas
+
+En «Credenciales…» se guardan cuentas que pueden usar varias conexiones; se eligen al editar cada una o, para un cliente
+entero, con «Usar una credencial en todas…» en el menú de su categoría. Al exportar se incluyen las que hagan falta (la
+contraseña, solo si el fichero va cifrado). Al importar nunca se enlazan con una tuya que tenga el mismo nombre, salvo que
+la contraseña también coincida.
 
 ## Consola SSH
 
