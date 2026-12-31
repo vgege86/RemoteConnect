@@ -49,7 +49,8 @@ jobs:
         run: |
           dotnet test tests/RemoteConnect.Windows.Tests 2>&1 | Tee-Object -Variable output
           if ($LASTEXITCODE -ne 0) {
-            "::error::" + (($output | Select-String -Pattern 'error|Assert' -Context 0,3 | Select-Object -First 8) -join '%0A')
+            $detail = ($output | Select-String -Pattern 'error|Assert' -Context 0,3 | Select-Object -First 8 | Out-String)
+            "::error::" + ($detail -replace "`r", "" -replace "`n", "%0A")
             exit 1
           }
 
