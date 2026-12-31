@@ -8,6 +8,7 @@ Gestor de conexiones de Escritorio remoto (RDP), VNC y consola SSH para Windows 
 - Resolución adaptativa: el escritorio remoto sigue el tamaño de la ventana.
 - RDP: portapapeles, impresoras y unidades o carpetas locales compartidas.
 - VNC: portapapeles de texto y modo «solo ver».
+- Túneles SSH para llegar a equipos de otra red sin abrir puertos.
 - SSH: contraseña, clave privada o código de verificación, y comprobación de la identidad del servidor.
 - Importar y exportar una conexión, una categoría o todo.
 
@@ -67,9 +68,19 @@ Con contraseña van cifradas por completo e incluyen las credenciales.
 Ctrl+Mayús+C copia y Ctrl+Mayús+V pega. El botón derecho copia la selección o, si no la hay, pega. La primera vez se
 muestra la huella del servidor para confirmarla; si después cambia, la conexión se detiene y avisa.
 
+## Túneles SSH
+
+Cualquier conexión puede pasar por una conexión SSH guardada, elegida en «Túnel SSH»: el equipo solo tiene que ser
+accesible desde ese servidor, y el tráfico va cifrado hasta él. Se pueden encadenar varios. El nombre o la IP del equipo
+los resuelve el servidor SSH, así que `localhost` es el propio servidor. El túnel escucha en una dirección `127.x.x.x`
+mientras dura la sesión; otros usuarios con sesión en tu mismo equipo podrían usarlo.
+
 ## Limitaciones conocidas
 
-- **VNC no va cifrado:** úsalo en redes de confianza o por VPN. Solo se admite la autenticación por contraseña de VNC
+- RDP por túnel: el cliente ve una dirección local, no el nombre del equipo, y Windows puede avisar de que el
+  certificado no coincide.
+
+- **VNC no va cifrado:** úsalo en redes de confianza, por VPN o con un túnel SSH. Solo se admite la autenticación por contraseña de VNC
   (o ninguna), no VeNCrypt, RA2 de RealVNC ni la cuenta de usuario de macOS. Su portapapeles solo lleva caracteres
   de Europa occidental, sin «€».
 - Si el servidor VNC no permite cambiar la resolución, la imagen se ajusta a la ventana.

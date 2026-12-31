@@ -21,6 +21,7 @@ internal sealed class VncSession : Control, IRemoteSession
     private readonly ConnectionProfile _connection;
     private readonly string? _password;
     private readonly SessionServices _services;
+    private readonly Endpoint _endpoint;
     private readonly CancellationTokenSource _cancellation = new();
     private readonly DispatcherTimer _resizeTimer;
     private readonly Dictionary<PhysicalKey, uint> _pressedKeys = [];
@@ -35,11 +36,12 @@ internal sealed class VncSession : Control, IRemoteSession
     private bool _wasResizable;
     private int _updatePending;
 
-    public VncSession(ConnectionProfile connection, string? password, SessionServices services)
+    public VncSession(ConnectionProfile connection, string? password, SessionServices services, Endpoint endpoint)
     {
         _connection = connection;
         _password = password;
         _services = services;
+        _endpoint = endpoint;
         Focusable = true;
         ClipToBounds = true;
         RenderOptions.SetBitmapInterpolationMode(this, BitmapInterpolationMode.HighQuality);
@@ -92,7 +94,7 @@ internal sealed class VncSession : Control, IRemoteSession
             using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(_cancellation.Token))
             {
                 timeout.CancelAfter(ConnectTimeout);
-                await tcp.ConnectAsync(_connection.Host, _connection.Port, timeout.Token);
+                await tcp.ConnectAsync(_endpoint.Host, _endpoint.Port, timeout.Token);
             }
 
             tcp.NoDelay = true;
@@ -128,7 +130,8 @@ internal sealed class VncSession : Control, IRemoteSession
         }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException)
         {
-            end = new SessionEnd(connected ? "Se ha cortado la conexión con el servidor." : "El servidor ha cerrado la conexión sin dar un motivo.");
+            end = new SessionEnd(connected ? "Se ha cortado la conexión con el servidor." : "El servidor ha cerrado la conexión sin dar un motivo.",
+                Unreachable: !connected);
         }
 
         if (_ended)

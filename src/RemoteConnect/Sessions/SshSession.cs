@@ -7,7 +7,6 @@ using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
-using RemoteConnect.Core;
 using Renci.SshNet;
 using Renci.SshNet.Common;
 using SvcSystems.UI.Terminal;
@@ -17,12 +16,7 @@ namespace RemoteConnect.Sessions;
 /// <summary>Consola SSH en un terminal propio.</summary>
 internal sealed class SshSession : Decorator, IRemoteSession
 {
-    private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(15);
-    private static readonly TimeSpan KeepAlive = TimeSpan.FromSeconds(30);
-
-    private readonly ConnectionProfile _connection;
-    private readonly string? _password;
-    private readonly SessionServices _services;
+    private readonly SshConnector _connector;
     private readonly CancellationTokenSource _cancellation = new();
     private readonly TerminalControlModel _model = new(new TerminalOptions { TermName = "xterm-256color", Scrollback = 10_000 });
     private readonly TerminalControl _terminal;
@@ -33,11 +27,9 @@ internal sealed class SshSession : Decorator, IRemoteSession
     private bool _started;
     private bool _ended;
 
-    public SshSession(ConnectionProfile connection, string? password, SessionServices services)
+    public SshSession(SshConnector connector)
     {
-        _connection = connection;
-        _password = password;
-        _services = services;
+        _connector = connector;
         _model.UserInput += (_, e) =>
         {
             var data = e.Data.ToArray();
@@ -116,18 +108,18 @@ internal sealed class SshSession : Decorator, IRemoteSession
     private async Task RunAsync()
     {
         SessionEnd end;
-        var hostKey = new HostKeyCheck(_connection, _services.HostKeys);
         try
         {
-            if (await CreateAuthenticationAsync() is not { } authentication)
-                end = new SessionEnd(null);
-            else
-                end = await Task.Run(() => RunShellAsync(authentication, hostKey));
+            using var client = await _connector.ConnectAsync(_cancellation.Token);
+            end = await Task.Run(() => RunShellAsync(client));
         }
-        catch (Exception ex) when (ex is SshException or SocketException or IOException or UnauthorizedAccessException
-            or OperationCanceledException or ObjectDisposedException or InvalidDataException or NotSupportedException)
+        catch (SessionException ex)
         {
-            end = hostKey.Rejection ?? new SessionEnd(Describe(ex));
+            end = ex.End;
+        }
+        catch (Exception ex) when (SshConnector.IsExpected(ex))
+        {
+            end = new SessionEnd($"No se ha podido abrir la consola: {ex.Message}");
         }
 
         if (_ended)
@@ -136,13 +128,8 @@ internal sealed class SshSession : Decorator, IRemoteSession
         Ended?.Invoke(end);
     }
 
-    private async Task<SessionEnd> RunShellAsync(AuthenticationMethod[] authentication, HostKeyCheck hostKey)
+    private async Task<SessionEnd> RunShellAsync(SshClient client)
     {
-        var info = new ConnectionInfo(_connection.Host, _connection.Port, _connection.UserName, authentication) { Timeout = ConnectTimeout };
-        using var client = new SshClient(info) { KeepAliveInterval = KeepAlive };
-        client.HostKeyReceived += (_, e) => e.CanTrust = hostKey.Accept(e.HostKeyName, e.FingerPrintSHA256);
-        await client.ConnectAsync(_cancellation.Token);
-
         var size = await Dispatcher.UIThread.InvokeAsync(() => (_model.Terminal.Cols, _model.Terminal.Rows));
         using var shell = client.CreateShellStream("xterm-256color", (uint)size.Cols, (uint)size.Rows, 0, 0, 64 * 1024);
         await using var stop = _cancellation.Token.Register(shell.Dispose);
@@ -171,104 +158,6 @@ internal sealed class SshSession : Decorator, IRemoteSession
         catch (Exception ex) when (ex is SshException or IOException or ObjectDisposedException or SocketException)
         {
             // La lectura detecta el mismo corte e informa de él.
-        }
-    }
-
-    // ---- Identificación ----
-
-    /// <returns><c>null</c> si el usuario cancela.</returns>
-    private async Task<AuthenticationMethod[]?> CreateAuthenticationAsync()
-    {
-        var user = _connection.UserName;
-        if (_connection.PrivateKeyPath.Length > 0)
-        {
-            if (await LoadKeyAsync(_connection.PrivateKeyPath) is not { } key)
-                return null;
-            return [new PrivateKeyAuthenticationMethod(user, key), Interactive(null)];
-        }
-
-        var password = _password ?? "";
-        return [new PasswordAuthenticationMethod(user, password), Interactive(password)];
-    }
-
-    private async Task<PrivateKeyFile?> LoadKeyAsync(string path)
-    {
-        try
-        {
-            return string.IsNullOrEmpty(_password) ? new PrivateKeyFile(path) : new PrivateKeyFile(path, _password);
-        }
-        catch (SshPassPhraseNullOrEmptyException)
-        {
-            var passphrase = await _services.AskSecret(_connection.Name, "Contraseña de la clave privada");
-            return passphrase is null ? null : new PrivateKeyFile(path, passphrase);
-        }
-    }
-
-    /// <summary>Preguntas del servidor: la primera suele ser la contraseña; las demás, un código de verificación.</summary>
-    private KeyboardInteractiveAuthenticationMethod Interactive(string? password)
-    {
-        var method = new KeyboardInteractiveAuthenticationMethod(_connection.UserName);
-        method.AuthenticationPrompt += (_, e) =>
-        {
-            foreach (var prompt in e.Prompts)
-            {
-                if (!prompt.IsEchoed && password is not null)
-                {
-                    prompt.Response = password;
-                    password = null;
-                    continue;
-                }
-
-                // Este evento es síncrono y llega en un hilo de SSH.NET.
-                prompt.Response = Dispatcher.UIThread.InvokeAsync(() => _services.AskSecret(_connection.Name, prompt.Request.Trim()))
-                    .GetAwaiter().GetResult() ?? "";
-            }
-        };
-        return method;
-    }
-
-    private string Describe(Exception exception) => exception switch
-    {
-        SshAuthenticationException => _connection.PrivateKeyPath.Length > 0
-            ? "El servidor no acepta el usuario o la clave privada."
-            : "El servidor no acepta el usuario o la contraseña.",
-        SocketException socket => SessionServices.Describe(socket, _connection),
-        SshOperationTimeoutException or OperationCanceledException => SessionServices.TimedOut(_connection),
-        FileNotFoundException or DirectoryNotFoundException => $"No se encuentra la clave privada «{_connection.PrivateKeyPath}» en este equipo.",
-        _ => $"No se ha podido conectar: {exception.Message}",
-    };
-
-    /// <summary>Decide si se confía en el servidor y, si no, prepara lo que se le explica al usuario.</summary>
-    private sealed class HostKeyCheck(ConnectionProfile connection, HostKeyStore store)
-    {
-        public SessionEnd? Rejection { get; private set; }
-
-        public bool Accept(string algorithm, string fingerprint)
-        {
-            if (!connection.VerifyServer)
-                return true;
-            HostKeyStatus status;
-            try
-            {
-                status = store.Check(connection.Host, connection.Port, fingerprint);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
-            {
-                Rejection = new SessionEnd(ex.Message);
-                return false;
-            }
-
-            if (status == HostKeyStatus.Trusted)
-                return true;
-
-            var details = $"\n\nHuella ({algorithm}):\nSHA256:{fingerprint}";
-            void Trust() => store.Trust(connection.Host, connection.Port, fingerprint);
-            Rejection = status == HostKeyStatus.Unknown
-                ? new SessionEnd("Es la primera vez que te conectas a este servidor. Comprueba que la huella es la suya antes de continuar."
-                    + details, new SessionRemedy("Confiar y conectar", Trust))
-                : new SessionEnd("La clave del servidor ha cambiado desde la última conexión. Es normal si se ha reinstalado el equipo, "
-                    + "pero también podría ser alguien haciéndose pasar por él." + details, new SessionRemedy("Confiar en la nueva clave", Trust));
-            return false;
         }
     }
 }

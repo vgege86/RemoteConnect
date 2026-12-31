@@ -75,6 +75,9 @@ public static class FreeRdp
         _ => $"La conexión se ha cerrado de forma inesperada (código {code}).",
     };
 
+    /// <summary>Códigos de red, en los que no se ha llegado a hablar con el equipo.</summary>
+    public static bool IsUnreachable(int code) => code is 131 or 133 or 139 or 140 or 141 or 143 or 147;
+
     /// <summary>Fichero donde FreeRDP recuerda el certificado aceptado para un servidor.</summary>
     public static string KnownCertificatePath(string configFolder, ConnectionProfile connection) =>
         Path.Combine(configFolder, "freerdp", "server", $"{connection.Host.ToLowerInvariant()}_{connection.Port}.pem");

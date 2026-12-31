@@ -12,7 +12,8 @@ public sealed partial class ConnectionDialog : Window
     private readonly ISecretProtector _protector;
     private readonly string _originalPassword;
 
-    public ConnectionDialog(ConnectionProfile connection, string category, IEnumerable<string> categories, ISecretProtector protector)
+    public ConnectionDialog(ConnectionProfile connection, string category, IEnumerable<string> categories, ISecretProtector protector,
+        IEnumerable<ConnectionProfile> tunnels)
     {
         _original = connection;
         _protector = protector;
@@ -29,6 +30,13 @@ public sealed partial class ConnectionDialog : Window
         HostBox.Text = connection.Host;
         KeyBox.Text = connection.PrivateKeyPath;
         ViewOnlyBox.IsChecked = connection.ViewOnly;
+        var choices = new List<TunnelChoice> { new(null, "Ninguno: conexión directa") };
+        choices.AddRange(tunnels.OrderBy(t => t.Name, StringComparer.CurrentCultureIgnoreCase).Select(t => new TunnelChoice(t.Id, $"{t.Name} ({t.Address})")));
+        // Uno eliminado sigue a la vista: guardar no debe convertirla en directa sin que se note.
+        if (choices.TrueForAll(c => c.Id != connection.TunnelId))
+            choices.Add(new TunnelChoice(connection.TunnelId, "(ya no existe)"));
+        TunnelBox.ItemsSource = choices;
+        TunnelBox.SelectedItem = choices.Find(c => c.Id == connection.TunnelId);
         UserBox.Text = connection.UserName;
         PasswordBox.Text = _originalPassword;
         DescriptionBox.Text = connection.Description;
@@ -80,6 +88,11 @@ public sealed partial class ConnectionDialog : Window
             KeyBox.Text = path;
     }
 
+    private sealed record TunnelChoice(Guid? Id, string Name)
+    {
+        public override string ToString() => Name;
+    }
+
     private void AddFolder(string folder, bool selected) =>
         FoldersPanel.Children.Add(new CheckBox { Content = new TextBlock { Text = folder }, Tag = folder, IsChecked = selected });
 
@@ -114,6 +127,7 @@ public sealed partial class ConnectionDialog : Window
             Port = (int)(PortBox.Value ?? ConnectionProfile.DefaultPort(Protocol)),
             UserName = Protocol == ConnectionProtocol.Vnc ? "" : UserBox.Text?.Trim() ?? "",
             PrivateKeyPath = Protocol == ConnectionProtocol.Ssh ? KeyBox.Text?.Trim() ?? "" : "",
+            TunnelId = (TunnelBox.SelectedItem as TunnelChoice)?.Id,
             ViewOnly = ViewOnlyBox.IsChecked == true,
             // Sin cambios se conserva lo guardado, incluso si aquí no se ha podido descifrar.
             ProtectedPassword = password == _originalPassword ? _original.ProtectedPassword

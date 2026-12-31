@@ -187,7 +187,7 @@ internal sealed partial class FreeRdpSession : RdpSession
     private SessionEnd Describe(int exitCode)
     {
         if (!_certificateChanged)
-            return new SessionEnd(FreeRdp.DescribeExit(exitCode));
+            return new SessionEnd(FreeRdp.DescribeExit(exitCode), Unreachable: !_wasConnected && FreeRdp.IsUnreachable(exitCode));
 
         var config = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
         return new SessionEnd(

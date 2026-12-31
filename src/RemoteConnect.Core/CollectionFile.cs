@@ -20,7 +20,7 @@ public static class CollectionFile
     public const string Extension = ".rconnect";
 
     private const string FormatName = "RemoteConnect.Collection";
-    private const int CurrentVersion = 2;
+    private const int CurrentVersion = 3;
     private const int Iterations = 600_000;
     private const int MaxIterations = 10_000_000;
     private const int KeySize = 32;

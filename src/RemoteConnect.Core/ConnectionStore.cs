@@ -5,7 +5,7 @@ namespace RemoteConnect.Core;
 /// <summary>Colección de conexiones guardada en un fichero JSON.</summary>
 public sealed class ConnectionStore
 {
-    private const int CurrentVersion = 2;
+    private const int CurrentVersion = 3;
 
     private readonly string _path;
 
@@ -99,6 +99,49 @@ public sealed class ConnectionStore
     {
         foreach (var category in Categories)
             category.Connections.RemoveAll(c => c.Id == connectionId);
+    }
+
+    public ConnectionProfile? Find(Guid connectionId) =>
+        Categories.SelectMany(c => c.Connections).FirstOrDefault(c => c.Id == connectionId);
+
+    /// <summary>Conexiones SSH que hay que encadenar para llegar al equipo, en orden desde este.</summary>
+    /// <exception cref="InvalidDataException">Falta alguna o forman un círculo.</exception>
+    public IReadOnlyList<ConnectionProfile> GetTunnelPath(ConnectionProfile connection)
+    {
+        var path = new List<ConnectionProfile>();
+        var visited = new HashSet<Guid> { connection.Id };
+        for (var next = connection.TunnelId; next is { } id; next = path[^1].TunnelId)
+        {
+            if (!visited.Add(id))
+                throw new InvalidDataException("Los túneles SSH de esta conexión forman un círculo. Edítala y elige otro.");
+            if (Find(id) is not { Protocol: ConnectionProtocol.Ssh } gateway)
+                throw new InvalidDataException("La conexión SSH que se usaba como túnel ya no existe. Edita la conexión y elige otra.");
+            path.Add(gateway);
+        }
+
+        path.Reverse();
+        return path;
+    }
+
+    /// <summary>Conexiones SSH que pueden servir de túnel a la indicada sin formar un círculo.</summary>
+    public IEnumerable<ConnectionProfile> GetPossibleTunnels(ConnectionProfile connection) =>
+        Categories.SelectMany(c => c.Connections).Where(c =>
+            c.Protocol == ConnectionProtocol.Ssh && c.Id != connection.Id && !DependsOn(c, connection.Id));
+
+    /// <summary>Conexiones que usan directamente la indicada como túnel.</summary>
+    public IEnumerable<ConnectionProfile> GetTunnelUsers(Guid tunnelId) =>
+        Categories.SelectMany(c => c.Connections).Where(c => c.TunnelId == tunnelId);
+
+    private bool DependsOn(ConnectionProfile connection, Guid id)
+    {
+        var visited = new HashSet<Guid>();
+        for (var next = connection.TunnelId; next is { } tunnel && visited.Add(tunnel); next = Find(tunnel)?.TunnelId)
+        {
+            if (tunnel == id)
+                return true;
+        }
+
+        return false;
     }
 
     private sealed record StoreFile(int Version, List<Category> Categories);

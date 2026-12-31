@@ -174,7 +174,7 @@ internal sealed class MstscSession : RdpSession
 
     private void OnDisconnected(object? sender, DisconnectedEventArgs e)
     {
-        var end = new SessionEnd(Describe(e));
+        var end = new SessionEnd(Describe(e), Unreachable: e.DisconnectCode is 260 or 264 or 516 or 2308);
         // El control no se puede destruir dentro de su propio evento.
         Dispatcher.UIThread.Post(() => RaiseEnded(end));
     }

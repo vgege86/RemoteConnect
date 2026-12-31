@@ -5,7 +5,13 @@ namespace RemoteConnect.Sessions;
 
 /// <param name="HostKeys">Servidores SSH conocidos.</param>
 /// <param name="AskSecret">Pide un dato secreto, con título y etiqueta; <c>null</c> si se cancela. Solo en el hilo de la interfaz.</param>
-public sealed record SessionServices(HostKeyStore HostKeys, Func<string, string, Task<string?>> AskSecret)
+/// <param name="GetPassword">Contraseña guardada o, si hace falta, preguntada; <c>Accepted</c> es falso si se cancela.</param>
+/// <param name="GetTunnelPath">Véase <see cref="ConnectionStore.GetTunnelPath"/>.</param>
+public sealed record SessionServices(
+    HostKeyStore HostKeys,
+    Func<string, string, Task<string?>> AskSecret,
+    Func<ConnectionProfile, Task<(bool Accepted, string? Password)>> GetPassword,
+    Func<ConnectionProfile, IReadOnlyList<ConnectionProfile>> GetTunnelPath)
 {
     public static string Describe(SocketException exception, ConnectionProfile connection) => exception.SocketErrorCode switch
     {

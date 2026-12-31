@@ -42,6 +42,9 @@ public sealed record ConnectionProfile
     /// <summary>SSH: clave privada con la que identificarse; la contraseña guardada es entonces la de la clave.</summary>
     public string PrivateKeyPath { get; init; } = "";
 
+    /// <summary>Conexión SSH a través de la que se llega al equipo; <c>null</c> para conectar directamente.</summary>
+    public Guid? TunnelId { get; init; }
+
     /// <summary>VNC: ver sin enviar teclado ni ratón.</summary>
     public bool ViewOnly { get; init; }
 
@@ -97,10 +100,11 @@ public sealed record ConnectionProfile
         return null;
     }
 
-    /// <summary>Mismo destino y cuenta: una contraseña guardada para uno sirve para el otro.</summary>
+    /// <summary>Mismo destino, camino y cuenta: una contraseña guardada para uno sirve para el otro.</summary>
     public bool HasSameTarget(ConnectionProfile other) =>
         Protocol == other.Protocol
         && Port == other.Port
+        && TunnelId == other.TunnelId
         && string.Equals(Host, other.Host, StringComparison.OrdinalIgnoreCase)
         && string.Equals(UserName, other.UserName, StringComparison.OrdinalIgnoreCase);
 }

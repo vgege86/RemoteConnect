@@ -4,7 +4,14 @@ namespace RemoteConnect.Sessions;
 
 /// <param name="Message">Qué ha pasado, o <c>null</c> si la sesión terminó con normalidad.</param>
 /// <param name="Remedy">Lo que puede hacer el usuario para que el siguiente intento funcione.</param>
-public sealed record SessionEnd(string? Message, SessionRemedy? Remedy = null);
+/// <param name="Unreachable">No se ha llegado a hablar con el equipo; con un túnel, la causa puede estar en él.</param>
+public sealed record SessionEnd(string? Message, SessionRemedy? Remedy = null, bool Unreachable = false);
+
+/// <summary>La sesión no ha llegado a empezar.</summary>
+public sealed class SessionException(SessionEnd end) : Exception(end.Message)
+{
+    public SessionEnd End { get; } = end;
+}
 
 /// <summary>Acción que se ofrece como botón; después de ejecutarla se vuelve a conectar.</summary>
 public sealed record SessionRemedy(string Label, Action Run);

@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 using RemoteConnect.Core;
 using RemoteConnect.Platform;
 
@@ -21,6 +22,8 @@ public sealed class SessionTab(ConnectionProfile connection, SessionServices ser
 {
     private IRemoteSession? _session;
     private string? _password;
+    private SshTunnel? _tunnel;
+    private CancellationTokenSource? _opening;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -69,11 +72,53 @@ public sealed class SessionTab(ConnectionProfile connection, SessionServices ser
         Notify(nameof(ToolTip));
         State = SessionState.Connecting;
 
-        IRemoteSession session = connection.Protocol switch
+        if (connection.TunnelId is null)
+            StartSession(new Endpoint(connection.Host, connection.Port));
+        else
+            _ = StartThroughTunnelAsync();
+    }
+
+    private async Task StartThroughTunnelAsync()
+    {
+        var cancellation = _opening = new CancellationTokenSource();
+        View.Children.Add(new TextBlock
         {
-            ConnectionProtocol.Vnc => new VncSession(connection, password, services),
-            ConnectionProtocol.Ssh => new SshSession(connection, password, services),
-            _ => LocalSystem.CreateRdpSession(connection, password ?? ""),
+            Text = "Abriendo el túnel SSH…", Foreground = Brushes.White,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+        });
+        try
+        {
+            var tunnel = await SshTunnel.OpenAsync(Connection, services, cancellation.Token);
+            if (cancellation.IsCancellationRequested)
+            {
+                tunnel.Dispose();
+                return;
+            }
+
+            _tunnel = tunnel;
+            // Sin esto, los clientes de RDP se quedarían un buen rato intentando reconectar.
+            tunnel.Lost += reason => Dispatcher.UIThread.Post(() =>
+            {
+                if (_tunnel == tunnel)
+                    OnEnded(new SessionEnd(reason));
+            });
+            View.Children.Clear();
+            StartSession(tunnel.LocalEndpoint);
+        }
+        catch (SessionException ex)
+        {
+            if (!cancellation.IsCancellationRequested)
+                OnEnded(ex.End);
+        }
+    }
+
+    private void StartSession(Endpoint endpoint)
+    {
+        IRemoteSession session = Connection.Protocol switch
+        {
+            ConnectionProtocol.Vnc => new VncSession(Connection, _password, services, endpoint),
+            ConnectionProtocol.Ssh => new SshSession(new SshConnector(Connection, _password, services, endpoint)),
+            _ => LocalSystem.CreateRdpSession(Connection with { Host = endpoint.Host, Port = endpoint.Port }, _password ?? ""),
         };
         session.Connected += () =>
         {
@@ -87,6 +132,8 @@ public sealed class SessionTab(ConnectionProfile connection, SessionServices ser
 
     public void Stop()
     {
+        _opening?.Cancel();
+        _opening = null;
         if (_session is not null)
         {
             _session.Ended -= OnEnded;
@@ -94,6 +141,8 @@ public sealed class SessionTab(ConnectionProfile connection, SessionServices ser
         }
 
         _session = null;
+        _tunnel?.Dispose();
+        _tunnel = null;
         View.Children.Clear();
         State = SessionState.Disconnected;
     }
@@ -106,6 +155,14 @@ public sealed class SessionTab(ConnectionProfile connection, SessionServices ser
 
     private void OnEnded(SessionEnd end)
     {
+        if (end.Unreachable && _tunnel is { } tunnel)
+        {
+            end = end with
+            {
+                Message = $"{end.Message}\n\nComprueba que se puede llegar a {Connection.Address} desde el servidor SSH «{tunnel.LastGateway}».",
+            };
+        }
+
         Stop();
         if (end.Message is null)
             CloseRequested?.Invoke(this);

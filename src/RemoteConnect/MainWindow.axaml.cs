@@ -30,7 +30,8 @@ public sealed partial class MainWindow : Window
     {
         _store = store;
         _protector = protector;
-        _services = new SessionServices(hostKeys, (title, label) => InputDialog.AskPasswordAsync(this, title, label));
+        _services = new SessionServices(
+            hostKeys, (title, label) => InputDialog.AskPasswordAsync(this, title, label), GetPasswordAsync, store.GetTunnelPath);
         InitializeComponent();
         Tabs.ItemsSource = _sessions;
         RefreshTree();
@@ -88,7 +89,8 @@ public sealed partial class MainWindow : Window
         if (connection is null)
             return;
         DetailsName.Text = connection.Name;
-        DetailsAddress.Text = connection.UserName.Length > 0 ? $"{connection.Address}\n{connection.UserName}" : connection.Address;
+        var tunnel = connection.TunnelId is { } id ? $"a través de «{_store.Find(id)?.Name ?? "?"}»" : "";
+        DetailsAddress.Text = string.Join('\n', new[] { connection.Address, tunnel, connection.UserName }.Where(line => line.Length > 0));
         DetailsDescription.Text = connection.Description;
     }
 
@@ -133,7 +135,8 @@ public sealed partial class MainWindow : Window
 
     private async Task<bool> EditAsync(ConnectionProfile connection, string category)
     {
-        var dialog = new ConnectionDialog(connection, category, _store.Categories.Select(c => c.Name), _protector);
+        var dialog = new ConnectionDialog(connection, category, _store.Categories.Select(c => c.Name), _protector,
+            _store.GetPossibleTunnels(connection));
         if (await dialog.ShowDialog<ConnectionDialog.Result?>(this) is not { } result)
             return false;
         _store.Put(result.Connection, result.Category);
@@ -145,7 +148,10 @@ public sealed partial class MainWindow : Window
     private async void OnDeleteConnection(object? sender, RoutedEventArgs e)
     {
         var node = Node<ConnectionNode>(sender);
-        if (!await MessageDialog.ConfirmAsync(this, $"¿Eliminar la conexión «{node.Name}»?", "Eliminar"))
+        var question = $"¿Eliminar la conexión «{node.Name}»?";
+        if (_store.GetTunnelUsers(node.Connection.Id).Select(c => c.Name).ToList() is { Count: > 0 } users)
+            question += $"\n\nEstas conexiones la usan como túnel y dejarán de funcionar: {string.Join(", ", users)}.";
+        if (!await MessageDialog.ConfirmAsync(this, question, "Eliminar"))
             return;
         _store.Remove(node.Connection.Id);
         await SaveAsync();
@@ -216,7 +222,45 @@ public sealed partial class MainWindow : Window
     private async void OnExportConnection(object? sender, RoutedEventArgs e)
     {
         var node = Node<ConnectionNode>(sender);
-        await ExportAsync([new Category { Name = node.Category.Name, Connections = [node.Connection] }], node.Name);
+        List<Category> categories = [new Category { Name = node.Category.Name, Connections = [node.Connection] }];
+        if (node.Connection.TunnelId is not null && await AddTunnelsAsync(node.Connection, categories) is false)
+            return;
+        await ExportAsync(categories, node.Name);
+    }
+
+    /// <returns><c>false</c> si el usuario cancela.</returns>
+    private async Task<bool> AddTunnelsAsync(ConnectionProfile connection, List<Category> categories)
+    {
+        IReadOnlyList<ConnectionProfile> tunnels;
+        try
+        {
+            tunnels = _store.GetTunnelPath(connection);
+        }
+        catch (InvalidDataException)
+        {
+            // El túnel ya no existe: se exporta solo la conexión.
+            return true;
+        }
+
+        var choice = await MessageDialog.ChooseAsync(this,
+            $"Esta conexión pasa por el túnel SSH de: {string.Join(", ", tunnels.Select(t => t.Name))}. Sin él no funcionará en otro equipo. "
+            + "Si pones contraseña al fichero, también se incluirán sus credenciales.",
+            "Incluir el túnel", "Solo la conexión", "Cancelar");
+        if (choice is not (0 or 1))
+            return false;
+        if (choice == 0)
+        {
+            foreach (var tunnel in tunnels)
+            {
+                var name = _store.Categories.Find(c => c.Connections.Contains(tunnel))!.Name;
+                var category = categories.Find(c => c.Name == name);
+                if (category is null)
+                    categories.Add(category = new Category { Name = name });
+                category.Connections.Add(tunnel);
+            }
+        }
+
+        return true;
     }
 
     private async Task ExportAsync(IReadOnlyCollection<Category> categories, string name)
@@ -376,7 +420,7 @@ public sealed partial class MainWindow : Window
 
     /// <summary>La versión guardada, por si se ha editado con la pestaña abierta.</summary>
     private ConnectionProfile Current(SessionTab tab) =>
-        _store.Categories.SelectMany(c => c.Connections).FirstOrDefault(c => c.Id == tab.Connection.Id) ?? tab.Connection;
+        _store.Find(tab.Connection.Id) ?? tab.Connection;
 
     private async Task<(bool Accepted, string? Password)> GetPasswordAsync(ConnectionProfile connection)
     {
