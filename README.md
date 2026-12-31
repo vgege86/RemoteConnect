@@ -1,15 +1,19 @@
 # RemoteConnect
 
-Gestor de conexiones de Escritorio remoto (RDP) para Windows y Linux, en .NET 10. VNC está previsto más adelante.
+Gestor de conexiones de Escritorio remoto (RDP), VNC y consola SSH para Windows y Linux, en .NET 10.
 
 - Conexiones con descripción, agrupadas por categorías o clientes, y buscador.
 - Contraseñas guardadas y cifradas: no se piden en cada conexión.
 - Sesiones en pestañas, dentro de la propia ventana, y pantalla completa.
 - Resolución adaptativa: el escritorio remoto sigue el tamaño de la ventana.
-- Portapapeles, impresoras y unidades o carpetas locales compartidas.
+- RDP: portapapeles, impresoras y unidades o carpetas locales compartidas.
+- VNC: portapapeles de texto y modo «solo ver».
+- SSH: contraseña, clave privada o código de verificación, y comprobación de la identidad del servidor.
 - Importar y exportar una conexión, una categoría o todo.
 
 ## Requisitos
+
+VNC y SSH no necesitan nada. Para RDP:
 
 | Sistema | Cliente RDP que se usa | Qué instalar |
 |---|---|---|
@@ -49,7 +53,7 @@ dotnet test tests/RemoteConnect.Core.Tests
 ## Dónde se guardan los datos
 
 En `%APPDATA%\RemoteConnect` (Windows) o `~/.config/RemoteConnect` (Linux). `connections.json` contiene las conexiones
-y `connections.json.bak` la versión anterior.
+y `connections.json.bak` la versión anterior; `known_hosts.json`, los servidores SSH en los que confías.
 
 - **Windows:** las contraseñas se cifran con DPAPI, ligadas a tu cuenta de usuario.
 - **Linux:** se cifran con AES-256 y una clave guardada en el fichero `key`, que solo puede leer tu usuario. Quien consiga
@@ -58,9 +62,19 @@ y `connections.json.bak` la versión anterior.
 Las colecciones exportadas (`.rconnect`) sin contraseña no incluyen credenciales, pero sí equipos y usuarios legibles.
 Con contraseña van cifradas por completo e incluyen las credenciales.
 
+## Consola SSH
+
+Ctrl+Mayús+C copia y Ctrl+Mayús+V pega. El botón derecho copia la selección o, si no la hay, pega. La primera vez se
+muestra la huella del servidor para confirmarla; si después cambia, la conexión se detiene y avisa.
+
 ## Limitaciones conocidas
 
-- En Windows solo se comparten unidades completas; en Linux, cualquier carpeta.
+- **VNC no va cifrado:** úsalo en redes de confianza o por VPN. Solo se admite la autenticación por contraseña de VNC
+  (o ninguna), no VeNCrypt, RA2 de RealVNC ni la cuenta de usuario de macOS. Su portapapeles solo lleva caracteres
+  de Europa occidental, sin «€».
+- Si el servidor VNC no permite cambiar la resolución, la imagen se ajusta a la ventana.
+
+- RDP: en Windows solo se comparten unidades completas; en Linux, cualquier carpeta.
 - Los servidores que no admiten cambiar la resolución en caliente (anteriores a Windows 8.1 / 2012 R2) se reconectan al
   cambiar el tamaño de la ventana.
 - Si el servidor tiene la directiva «Solicitar siempre la contraseña», la pedirá aunque esté guardada.

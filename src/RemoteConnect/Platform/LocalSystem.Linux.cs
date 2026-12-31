@@ -17,7 +17,7 @@ internal static class LocalSystem
     public static ISecretProtector CreateProtector(string dataFolder) =>
         new KeyFileProtector(Path.Combine(dataFolder, "key"));
 
-    public static RdpSession CreateSession(ConnectionProfile connection, string password) =>
+    public static RdpSession CreateRdpSession(ConnectionProfile connection, string password) =>
         new FreeRdpSession(connection, password);
 
     /// <summary>

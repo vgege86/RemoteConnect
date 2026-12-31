@@ -63,7 +63,7 @@ public class WindowsSessionTests
     {
         var connected = new TaskCompletionSource();
         var ended = new TaskCompletionSource<SessionEnd>();
-        var session = LocalSystem.CreateSession(profile, password);
+        var session = LocalSystem.CreateRdpSession(profile, password);
         var connections = 0;
         session.Connected += () =>
         {

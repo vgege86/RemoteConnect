@@ -15,7 +15,7 @@ internal static class LocalSystem
 
     public static ISecretProtector CreateProtector(string dataFolder) => new DpapiProtector();
 
-    public static RdpSession CreateSession(ConnectionProfile connection, string password) =>
+    public static RdpSession CreateRdpSession(ConnectionProfile connection, string password) =>
         new MstscSession(connection, password);
 
     /// <summary>Windows ya da el foco a los diálogos.</summary>

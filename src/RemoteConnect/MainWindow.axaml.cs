@@ -19,16 +19,18 @@ public sealed partial class MainWindow : Window
 
     private readonly ConnectionStore _store;
     private readonly ISecretProtector _protector;
+    private readonly SessionServices _services;
     private readonly ObservableCollection<SessionTab> _sessions = [];
     private readonly HashSet<Guid> _collapsed = [];
     private WindowState _stateBeforeFullScreen;
     private GridLength _sidebarWidth;
     private bool _closeConfirmed;
 
-    public MainWindow(ConnectionStore store, ISecretProtector protector)
+    public MainWindow(ConnectionStore store, ISecretProtector protector, HostKeyStore hostKeys)
     {
         _store = store;
         _protector = protector;
+        _services = new SessionServices(hostKeys, (title, label) => InputDialog.AskPasswordAsync(this, title, label));
         InitializeComponent();
         Tabs.ItemsSource = _sessions;
         RefreshTree();
@@ -344,7 +346,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        var tab = new SessionTab(connection);
+        var tab = new SessionTab(connection, _services);
         tab.CloseRequested += Close;
         tab.ReconnectRequested += async t => await StartAsync(t);
         tab.EditRequested += async t =>
@@ -354,7 +356,8 @@ public sealed partial class MainWindow : Window
                 await StartAsync(t);
         };
 
-        if (await GetPasswordAsync(connection) is not { } password)
+        var (accepted, password) = await GetPasswordAsync(connection);
+        if (!accepted)
             return;
         _sessions.Add(tab);
         SessionArea.Children.Add(tab.View);
@@ -366,7 +369,8 @@ public sealed partial class MainWindow : Window
     private async Task StartAsync(SessionTab tab)
     {
         var connection = Current(tab);
-        if (await GetPasswordAsync(connection) is { } password)
+        var (accepted, password) = await GetPasswordAsync(connection);
+        if (accepted)
             tab.Start(connection, password);
     }
 
@@ -374,12 +378,16 @@ public sealed partial class MainWindow : Window
     private ConnectionProfile Current(SessionTab tab) =>
         _store.Categories.SelectMany(c => c.Connections).FirstOrDefault(c => c.Id == tab.Connection.Id) ?? tab.Connection;
 
-    private async Task<string?> GetPasswordAsync(ConnectionProfile connection)
+    private async Task<(bool Accepted, string? Password)> GetPasswordAsync(ConnectionProfile connection)
     {
-        if (connection.ProtectedPassword is { } stored && _protector.Unprotect(stored) is { } password)
-            return password;
-        return await InputDialog.AskPasswordAsync(this, connection.Name,
+        if (connection.ProtectedPassword is { } stored && _protector.Unprotect(stored) is { } saved)
+            return (true, saved);
+        // VNC y las claves SSH pueden no tener contraseña: la sesión la pide solo si hace falta.
+        if (connection.Protocol == ConnectionProtocol.Vnc || connection.PrivateKeyPath.Length > 0)
+            return (true, null);
+        var password = await InputDialog.AskPasswordAsync(this, connection.Name,
             connection.UserName.Length > 0 ? $"Contraseña de {connection.UserName}" : "Contraseña");
+        return (password is not null, password);
     }
 
     private void Close(SessionTab tab)

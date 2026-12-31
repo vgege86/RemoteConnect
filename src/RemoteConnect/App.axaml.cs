@@ -37,7 +37,8 @@ public sealed class App : Application
             if (!TryLockInstance(Path.Combine(folder, "lock")))
                 return MessageDialog.Standalone("RemoteConnect ya está abierto.");
 
-            return new MainWindow(ConnectionStore.Load(storePath), LocalSystem.CreateProtector(folder));
+            return new MainWindow(ConnectionStore.Load(storePath), LocalSystem.CreateProtector(folder),
+                new HostKeyStore(Path.Combine(folder, "known_hosts.json")));
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
         {

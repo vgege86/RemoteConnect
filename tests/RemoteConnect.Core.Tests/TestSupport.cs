@@ -18,7 +18,9 @@ public abstract class TempFolderTest : IDisposable
 {
     private readonly DirectoryInfo _folder = Directory.CreateTempSubdirectory("remoteconnect-tests");
 
-    protected string StorePath => Path.Combine(_folder.FullName, "sub", "connections.json");
+    protected string Folder => _folder.FullName;
+
+    protected string StorePath => Path.Combine(Folder, "sub", "connections.json");
 
     public void Dispose()
     {

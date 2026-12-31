@@ -73,7 +73,7 @@ public class CollectionFileTests : TempFolderTest
     [InlineData("null")]
     [InlineData("{}")]
     [InlineData("""{"format":"RemoteConnect.Collection","version":1}""")]
-    [InlineData("""{"format":"RemoteConnect.Collection","version":2,"categories":[]}""")]
+    [InlineData("""{"format":"RemoteConnect.Collection","version":99,"categories":[]}""")]
     [InlineData("""{"format":"RemoteConnect.Collection","version":1,"categories":[{"name":"a","connections":[{"connection":{"name":"x","host":"mal host"}}]}]}""")]
     [InlineData("""{"format":"RemoteConnect.Collection","version":1,"categories":[null]}""")]
     [InlineData("""{"format":"RemoteConnect.Collection","version":1,"categories":[{"name":"a","connections":[null]}]}""")]

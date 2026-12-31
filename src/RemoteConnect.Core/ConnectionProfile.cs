@@ -1,5 +1,12 @@
 namespace RemoteConnect.Core;
 
+public enum ConnectionProtocol
+{
+    Rdp,
+    Vnc,
+    Ssh,
+}
+
 public enum ResolutionMode
 {
     /// <summary>La resolución remota sigue al tamaño de la ventana local.</summary>
@@ -19,19 +26,24 @@ public enum DriveSharing
 /// <summary>Una máquina a la que conectarse.</summary>
 public sealed record ConnectionProfile
 {
-    public const int DefaultPort = 3389;
-
     public Guid Id { get; init; } = Guid.NewGuid();
+    public ConnectionProtocol Protocol { get; init; }
     public string Name { get; init; } = "";
     public string Description { get; init; } = "";
     public string Host { get; init; } = "";
-    public int Port { get; init; } = DefaultPort;
+    public int Port { get; init; } = DefaultPort(ConnectionProtocol.Rdp);
 
     /// <summary>Tal como se escribe: <c>usuario</c>, <c>DOMINIO\usuario</c> o <c>usuario@dominio</c>.</summary>
     public string UserName { get; init; } = "";
 
     /// <summary>Contraseña cifrada con <see cref="ISecretProtector"/>; nunca en claro.</summary>
     public string? ProtectedPassword { get; init; }
+
+    /// <summary>SSH: clave privada con la que identificarse; la contraseña guardada es entonces la de la clave.</summary>
+    public string PrivateKeyPath { get; init; } = "";
+
+    /// <summary>VNC: ver sin enviar teclado ni ratón.</summary>
+    public bool ViewOnly { get; init; }
 
     public bool ShareClipboard { get; init; } = true;
     public bool SharePrinters { get; init; }
@@ -53,7 +65,14 @@ public sealed record ConnectionProfile
     /// <summary>Enviar Alt+Tab, Win, etc. al equipo remoto en lugar de al local.</summary>
     public bool SendWindowsKeys { get; init; }
 
-    public string Address => Port == DefaultPort ? Host : Host.Contains(':') ? $"[{Host}]:{Port}" : $"{Host}:{Port}";
+    public string Address => Port == DefaultPort(Protocol) ? Host : Host.Contains(':') ? $"[{Host}]:{Port}" : $"{Host}:{Port}";
+
+    public static int DefaultPort(ConnectionProtocol protocol) => protocol switch
+    {
+        ConnectionProtocol.Vnc => 5900,
+        ConnectionProtocol.Ssh => 22,
+        _ => 3389,
+    };
 
     /// <summary>Devuelve el primer problema que impide guardar o importar la conexión, o <c>null</c>.</summary>
     public string? Validate()
@@ -69,6 +88,8 @@ public sealed record ConnectionProfile
             return "El usuario o las carpetas compartidas contienen caracteres no válidos.";
         if (Port is < 1 or > 65535)
             return "El puerto debe estar entre 1 y 65535.";
+        if (Protocol == ConnectionProtocol.Ssh && string.IsNullOrWhiteSpace(UserName))
+            return "SSH necesita un usuario.";
         if (DriveSharing == DriveSharing.Selected && SharedFolders.Any(f => f.Contains(',')))
             return "Las carpetas compartidas no pueden tener comas en la ruta.";
         if (ResolutionMode == ResolutionMode.Fixed && (FixedWidth is < 200 or > 8192 || FixedHeight is < 200 or > 8192))
@@ -78,7 +99,8 @@ public sealed record ConnectionProfile
 
     /// <summary>Mismo destino y cuenta: una contraseña guardada para uno sirve para el otro.</summary>
     public bool HasSameTarget(ConnectionProfile other) =>
-        Port == other.Port
+        Protocol == other.Protocol
+        && Port == other.Port
         && string.Equals(Host, other.Host, StringComparison.OrdinalIgnoreCase)
         && string.Equals(UserName, other.UserName, StringComparison.OrdinalIgnoreCase);
 }

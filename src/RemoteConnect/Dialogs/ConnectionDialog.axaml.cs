@@ -19,11 +19,16 @@ public sealed partial class ConnectionDialog : Window
         _originalPassword = connection.ProtectedPassword is { } stored ? protector.Unprotect(stored) ?? "" : "";
         InitializeComponent();
 
+        // En el orden de ConnectionProtocol.
+        ProtocolBox.ItemsSource = new[] { "Escritorio remoto (RDP)", "VNC", "Consola SSH" };
+        PortBox.Value = connection.Port;
+        ProtocolBox.SelectedIndex = (int)connection.Protocol;
         NameBox.Text = connection.Name;
         CategoryBox.ItemsSource = categories.ToList();
         CategoryBox.Text = category;
         HostBox.Text = connection.Host;
-        PortBox.Value = connection.Port;
+        KeyBox.Text = connection.PrivateKeyPath;
+        ViewOnlyBox.IsChecked = connection.ViewOnly;
         UserBox.Text = connection.UserName;
         PasswordBox.Text = _originalPassword;
         DescriptionBox.Text = connection.Description;
@@ -48,12 +53,41 @@ public sealed partial class ConnectionDialog : Window
 
     public sealed record Result(ConnectionProfile Connection, string Category);
 
+    private ConnectionProtocol Protocol => (ConnectionProtocol)ProtocolBox.SelectedIndex;
+
+    private void OnProtocolChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        // El puerto solo se cambia si era el habitual del tipo anterior.
+        if (e.RemovedItems.Count > 0 && ProtocolBox.ItemsSource is string[] names
+            && PortBox.Value == ConnectionProfile.DefaultPort((ConnectionProtocol)Array.IndexOf(names, e.RemovedItems[0])))
+            PortBox.Value = ConnectionProfile.DefaultPort(Protocol);
+
+        bool rdp = Protocol == ConnectionProtocol.Rdp, vnc = Protocol == ConnectionProtocol.Vnc, ssh = Protocol == ConnectionProtocol.Ssh;
+        UserLabel.IsVisible = UserBox.IsVisible = !vnc;
+        UserBox.PlaceholderText = rdp ? @"usuario o DOMINIO\usuario" : null;
+        KeyLabel.IsVisible = KeyPanel.IsVisible = ssh;
+        VncNote.IsVisible = ViewOnlyBox.IsVisible = vnc;
+        ResourcesTitle.IsVisible = ClipboardBox.IsVisible = ScreenPanel.IsVisible = !ssh;
+        PrintersBox.IsVisible = DrivesPanel.IsVisible = KeysBox.IsVisible = rdp;
+        AdvancedTitle.IsVisible = VerifyBox.IsVisible = !vnc;
+        UpdateFolders();
+    }
+
+    private async void OnChooseKey(object? sender, RoutedEventArgs e)
+    {
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Clave privada" });
+        if (files.Count > 0 && files[0].TryGetLocalPath() is { } path)
+            KeyBox.Text = path;
+    }
+
     private void AddFolder(string folder, bool selected) =>
         FoldersPanel.Children.Add(new CheckBox { Content = new TextBlock { Text = folder }, Tag = folder, IsChecked = selected });
 
-    private void OnDrivesChanged(object? sender, SelectionChangedEventArgs e)
+    private void OnDrivesChanged(object? sender, SelectionChangedEventArgs e) => UpdateFolders();
+
+    private void UpdateFolders()
     {
-        var selected = DrivesBox.SelectedIndex == (int)DriveSharing.Selected;
+        var selected = Protocol == ConnectionProtocol.Rdp && DrivesBox.SelectedIndex == (int)DriveSharing.Selected;
         FoldersPanel.IsVisible = selected;
         AddFolderButton.IsVisible = selected && LocalSystem.CanShareAnyFolder;
     }
@@ -74,10 +108,13 @@ public sealed partial class ConnectionDialog : Window
         var password = PasswordBox.Text ?? "";
         var connection = _original with
         {
+            Protocol = Protocol,
             Name = NameBox.Text?.Trim() ?? "",
             Host = HostBox.Text?.Trim() ?? "",
-            Port = (int)(PortBox.Value ?? ConnectionProfile.DefaultPort),
-            UserName = UserBox.Text?.Trim() ?? "",
+            Port = (int)(PortBox.Value ?? ConnectionProfile.DefaultPort(Protocol)),
+            UserName = Protocol == ConnectionProtocol.Vnc ? "" : UserBox.Text?.Trim() ?? "",
+            PrivateKeyPath = Protocol == ConnectionProtocol.Ssh ? KeyBox.Text?.Trim() ?? "" : "",
+            ViewOnly = ViewOnlyBox.IsChecked == true,
             // Sin cambios se conserva lo guardado, incluso si aquí no se ha podido descifrar.
             ProtectedPassword = password == _originalPassword ? _original.ProtectedPassword
                 : password.Length == 0 ? null

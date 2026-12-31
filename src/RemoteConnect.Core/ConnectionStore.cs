@@ -5,7 +5,7 @@ namespace RemoteConnect.Core;
 /// <summary>Colección de conexiones guardada en un fichero JSON.</summary>
 public sealed class ConnectionStore
 {
-    private const int CurrentVersion = 1;
+    private const int CurrentVersion = 2;
 
     private readonly string _path;
 

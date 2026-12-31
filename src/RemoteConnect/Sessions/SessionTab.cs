@@ -16,9 +16,11 @@ public enum SessionState
 }
 
 /// <summary>Pestaña con una sesión, o con el motivo por el que terminó y las opciones para continuar.</summary>
-public sealed class SessionTab(ConnectionProfile connection) : INotifyPropertyChanged
+/// <param name="services">Lo que necesitan las sesiones de la ventana que las contiene.</param>
+public sealed class SessionTab(ConnectionProfile connection, SessionServices services) : INotifyPropertyChanged
 {
-    private RdpSession? _session;
+    private IRemoteSession? _session;
+    private string? _password;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -57,19 +59,30 @@ public sealed class SessionTab(ConnectionProfile connection) : INotifyPropertyCh
         _ => Brushes.Gray,
     };
 
-    public void Start(ConnectionProfile connection, string password)
+    /// <param name="password"><c>null</c> si no está guardada: la sesión la pide si el servidor la exige.</param>
+    public void Start(ConnectionProfile connection, string? password)
     {
         Stop();
+        _password = password;
         Connection = connection;
         Notify(nameof(Title));
         Notify(nameof(ToolTip));
         State = SessionState.Connecting;
 
-        var session = LocalSystem.CreateSession(connection, password);
-        session.Connected += () => State = SessionState.Connected;
+        IRemoteSession session = connection.Protocol switch
+        {
+            ConnectionProtocol.Vnc => new VncSession(connection, password, services),
+            ConnectionProtocol.Ssh => new SshSession(connection, password, services),
+            _ => LocalSystem.CreateRdpSession(connection, password ?? ""),
+        };
+        session.Connected += () =>
+        {
+            State = SessionState.Connected;
+            Focus();
+        };
         session.Ended += OnEnded;
         _session = session;
-        View.Children.Add(session);
+        View.Children.Add(session.View);
     }
 
     public void Stop()
@@ -85,7 +98,11 @@ public sealed class SessionTab(ConnectionProfile connection) : INotifyPropertyCh
         State = SessionState.Disconnected;
     }
 
-    public void Focus() => _session?.FocusRemote();
+    public void Focus()
+    {
+        if (_session?.View.CanTakeFocus() == true)
+            _session.FocusRemote();
+    }
 
     private void OnEnded(SessionEnd end)
     {
@@ -99,12 +116,21 @@ public sealed class SessionTab(ConnectionProfile connection) : INotifyPropertyCh
     private StackPanel BuildMessage(SessionEnd end)
     {
         var buttons = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center };
-        if (end.TrustCertificate is { } trust)
+        if (end.Remedy is { } remedy)
         {
-            AddButton("Confiar en el nuevo certificado", () =>
+            AddButton(remedy.Label, () =>
             {
-                trust();
-                ReconnectRequested?.Invoke(this);
+                try
+                {
+                    remedy.Run();
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+                {
+                    OnEnded(new SessionEnd($"No se ha podido guardar el cambio: {ex.Message}"));
+                    return;
+                }
+
+                Start(Connection, _password);
             });
         }
         else

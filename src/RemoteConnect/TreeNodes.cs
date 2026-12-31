@@ -15,6 +15,7 @@ public sealed class ConnectionNode(ConnectionProfile connection, Category catego
     public ConnectionProfile Connection { get; } = connection;
     public Category Category { get; } = category;
     public string Name => Connection.Name;
+    public string Protocol => Connection.Protocol.ToString().ToUpperInvariant();
     public string? ToolTip => string.IsNullOrWhiteSpace(Connection.Description) ? null : Connection.Description;
 
     public bool Matches(string filter) =>

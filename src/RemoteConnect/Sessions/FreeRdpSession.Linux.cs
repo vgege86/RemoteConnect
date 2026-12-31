@@ -104,7 +104,8 @@ internal sealed partial class FreeRdpSession : RdpSession
         if (_child != child)
         {
             _child = child;
-            FocusRemote();
+            if (this.CanTakeFocus())
+                FocusRemote();
             if (!_wasConnected)
                 RaiseConnected();
             _wasConnected = true;
@@ -192,7 +193,8 @@ internal sealed partial class FreeRdpSession : RdpSession
         return new SessionEnd(
             "El certificado del servidor ha cambiado desde la última conexión. Es normal si se ha renovado o se ha "
             + "reinstalado el equipo, pero también podría ser alguien haciéndose pasar por él.",
-            () => File.Delete(FreeRdp.KnownCertificatePath(config, _connection)));
+            new SessionRemedy("Confiar en el nuevo certificado",
+                () => File.Delete(FreeRdp.KnownCertificatePath(config, _connection))));
     }
 
     private void OnError(object sender, DataReceivedEventArgs e)

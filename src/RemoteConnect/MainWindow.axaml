@@ -62,7 +62,10 @@
                     <MenuItem Header="Eliminar…" Click="OnDeleteConnection" />
                   </ContextMenu>
                 </Panel.ContextMenu>
-                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding Protocol}" FontSize="10" Opacity="0.55" VerticalAlignment="Center" />
+                </StackPanel>
               </Panel>
             </TreeDataTemplate>
           </TreeView.DataTemplates>
