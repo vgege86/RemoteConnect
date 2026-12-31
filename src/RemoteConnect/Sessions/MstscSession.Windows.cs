@@ -44,6 +44,9 @@ internal sealed class MstscSession : RdpSession
         control.BeforeRemoteDesktopSizeChanged += OnResizing;
         _control = control;
 
+        if (!IsEffectivelyVisible && GetExpectedSize() is { Width: > 0, Height: > 0 } size)
+            control.Size = new System.Drawing.Size(size.Width, size.Height);
+
         // El tamaño definitivo se conoce después de colocar el control en la ventana.
         Dispatcher.UIThread.Post(Connect, DispatcherPriority.Background);
         return new PlatformHandle(control.Handle, "HWND");
@@ -96,7 +99,7 @@ internal sealed class MstscSession : RdpSession
         configuration.Performance.NetworkConnectionType = NetworkConnectionType.Automatic;
         configuration.Performance.BitmapCaching = true;
 
-        configuration.Input.GrabFocusOnConnect = true;
+        configuration.Input.GrabFocusOnConnect = IsEffectivelyVisible;
         configuration.Input.AcceleratorPassthrough = true;
         configuration.Input.EnableWindowsKey = true;
         configuration.Input.KeyboardHookMode = _connection.SendWindowsKeys;

@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.VisualTree;
 
 namespace RemoteConnect.Sessions;
 
@@ -16,7 +17,7 @@ public sealed class SessionException(SessionEnd end) : Exception(end.Message)
 /// <summary>Acción que se ofrece como botón; después de ejecutarla se vuelve a conectar.</summary>
 public sealed record SessionRemedy(string Label, Action Run);
 
-/// <summary>Sesión con un equipo remoto. Conecta al mostrarse; los eventos llegan en el hilo de la interfaz.</summary>
+/// <summary>Sesión con un equipo remoto. Conecta al añadirse a la ventana, aunque esté oculta; los eventos llegan en el hilo de la interfaz.</summary>
 public interface IRemoteSession
 {
     event Action? Connected;
@@ -38,9 +39,9 @@ public interface IRemoteSession
 
 internal static class SessionFocus
 {
-    /// <summary>Con un diálogo abierto (una contraseña, por ejemplo) la sesión no debe quitarle el teclado.</summary>
+    /// <summary>Una sesión en otra pestaña, o con un diálogo abierto (una contraseña, por ejemplo), no debe quitar el teclado.</summary>
     public static bool CanTakeFocus(this Control session) =>
-        TopLevel.GetTopLevel(session) is Window { OwnedWindows.Count: 0 };
+        session.IsEffectivelyVisible && TopLevel.GetTopLevel(session) is Window { OwnedWindows.Count: 0 };
 }
 
 /// <summary>
@@ -60,6 +61,16 @@ public abstract class RdpSession : NativeControlHost, IRemoteSession
     public abstract void FocusRemote();
 
     public abstract void Disconnect();
+
+    /// <summary>
+    /// Píxeles que ocupará al mostrarse. Un control oculto no tiene tamaño: se usa el del contenedor de las pestañas.
+    /// </summary>
+    protected (int Width, int Height) GetExpectedSize()
+    {
+        var container = this.GetVisualAncestors().OfType<Control>().FirstOrDefault(c => c.IsEffectivelyVisible);
+        var size = (container?.Bounds.Size ?? default) * (TopLevel.GetTopLevel(this)?.RenderScaling ?? 1);
+        return ((int)size.Width, (int)size.Height);
+    }
 
     protected void RaiseConnected() => Connected?.Invoke();
 

@@ -120,6 +120,12 @@ public class WindowsSessionTests
             UserName = Environment.GetEnvironmentVariable("REMOTECONNECT_TEST_USER")!,
         }, false, services), password);
 
+        await ConnectAsync(new SessionTab(new ConnectionProfile
+        {
+            Name = "rdp en segundo plano", Host = Environment.GetEnvironmentVariable("REMOTECONNECT_TEST_HOST")!, VerifyServer = false,
+            UserName = Environment.GetEnvironmentVariable("REMOTECONNECT_TEST_USER")!,
+        }, false, services), password, hidden: true);
+
         var source = Directory.CreateDirectory(Path.Combine(folder, "envío")).FullName;
         Directory.CreateDirectory(Path.Combine(source, "sub", "vacía"));
         var content = new byte[3_000_000];
@@ -153,15 +159,17 @@ public class WindowsSessionTests
         window.Close();
     }
 
-    private static async Task ConnectAsync(SessionTab tab, string password)
+    private static async Task ConnectAsync(SessionTab tab, string password, bool hidden = false)
     {
-        var window = new Window { Width = 900, Height = 600, Content = tab.View };
-        tab.View.IsVisible = true;
+        var window = new Window { Width = 900, Height = 600, Content = new Panel { Children = { tab.View } } };
+        tab.View.IsVisible = !hidden;
         window.Show();
+        await Task.Delay(200);
         tab.Start(tab.Connection, password);
         for (var i = 0; i < Timeout.TotalSeconds * 5 && tab.State == SessionState.Connecting; i++)
             await Task.Delay(200);
-        // Un momento más, por si se corta nada más conectar.
+        // Un momento más, por si se corta nada más conectar o al mostrarla.
+        tab.View.IsVisible = true;
         await Task.Delay(2000);
         var message = string.Join(' ', tab.View.GetLogicalDescendants().OfType<SelectableTextBlock>().Select(t => t.Text));
         Assert.True(tab.State == SessionState.Connected, $"{tab.Title}: {tab.State} {message}");

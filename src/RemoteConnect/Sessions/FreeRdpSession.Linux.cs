@@ -76,10 +76,11 @@ internal sealed partial class FreeRdpSession : RdpSession
     /// </summary>
     private void OnTick(object? sender, EventArgs e)
     {
-        if (_x11 is null || HasEnded || !IsEffectivelyVisible)
+        if (_x11 is null || HasEnded)
             return;
 
-        var size = _x11.GetSize(_host);
+        var visible = IsEffectivelyVisible;
+        var size = visible ? _x11.GetSize(_host) : GetExpectedSize();
         // Mientras se arrastra el borde cambia en cada tick: se espera a que se estabilice.
         var stable = size == _lastSize;
         _lastSize = size;
@@ -95,7 +96,7 @@ internal sealed partial class FreeRdpSession : RdpSession
         var child = _x11.FindChild(_host);
         if (child == 0)
             return;
-        if (_x11.GetSize(child) != size)
+        if (visible && _x11.GetSize(child) != size)
         {
             _x11.Resize(child, size.Width, size.Height);
             _resizedAt = Stopwatch.GetTimestamp();
