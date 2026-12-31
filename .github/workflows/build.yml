@@ -3,6 +3,8 @@ name: build
 on:
   push:
   pull_request:
+  # En main, además publica la versión de Directory.Build.props.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -60,7 +62,62 @@ jobs:
 
       - run: dotnet publish src/RemoteConnect -c Release -r ${{ matrix.rid }} --self-contained -o publish -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none
 
+      - name: Crear los paquetes de Linux
+        if: runner.os == 'Linux'
+        run: |
+          version=$(dotnet msbuild src/RemoteConnect -getProperty:Version)
+          mkdir dist
+          tar -czf "dist/RemoteConnect-$version-linux-x64.tar.gz" -C publish RemoteConnect
+          packaging/linux/build-deb.sh "$version" publish/RemoteConnect "dist/remoteconnect_${version}_amd64.deb"
+
+      - name: Probar el paquete de Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ./dist/*.deb xvfb xdotool
+          xvfb-run bash -c 'remoteconnect & xdotool search --sync --name "^RemoteConnect$" && kill %1'
+          sudo apt-get remove -y -q remoteconnect
+          test ! -e /usr/lib/remoteconnect
+        timeout-minutes: 5
+
+      - name: Crear los paquetes de Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $version = dotnet msbuild src/RemoteConnect -getProperty:Version
+          New-Item dist -ItemType Directory | Out-Null
+          Compress-Archive publish/RemoteConnect.exe "dist/RemoteConnect-$version-win-x64.zip"
+          $makensis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          if (-not (Test-Path $makensis)) { choco install nsis -y --no-progress }
+          & $makensis -V2 "-DVERSION=$version" "-DSOURCE=$PWD\publish\RemoteConnect.exe" "-DOUTPUT=$PWD\dist\RemoteConnect-$version-setup.exe" packaging/windows/RemoteConnect.nsi
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Probar el instalador de Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: packaging/windows/test-installer.ps1 (Get-Item dist/*-setup.exe).FullName
+        timeout-minutes: 5
+
       - uses: actions/upload-artifact@v4
         with:
           name: RemoteConnect-${{ matrix.rid }}
-          path: publish
+          path: dist
+
+  release:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      # Falla si esa versión ya está publicada: antes hay que subir el número.
+      - run: |
+          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)
+          gh release create "v$version" dist/* --target "$GITHUB_SHA" --title "RemoteConnect $version" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=RemoteConnect
+Comment=Conexiones de Escritorio remoto, VNC y SSH
+Exec=remoteconnect
+Icon=remoteconnect
+Terminal=false
+Categories=Network;RemoteAccess;
+Keywords=rdp;vnc;ssh;sftp;
+StartupWMClass=RemoteConnect

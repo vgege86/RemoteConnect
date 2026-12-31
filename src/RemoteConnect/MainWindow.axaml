@@ -15,6 +15,7 @@
       <Button Classes="flat" Content="Importar…" Click="OnImport" />
       <Button Classes="flat" Content="Exportar todo…" Click="OnExportAll" />
       <Button Classes="flat" Content="Contraseña maestra…" Click="OnMasterPassword" />
+      <Button x:Name="UpdateButton" IsVisible="False" Classes="accent" Click="OnOpenUpdate" />
     </StackPanel>
 
     <Grid ColumnDefinitions="280,4,*">

@@ -17,6 +17,22 @@ Gestor de conexiones de Escritorio remoto (RDP), VNC y consola SSH para Windows 
 - Ficheros de los servidores SSH (SFTP): enviar, descargar, renombrar y eliminar, también carpetas enteras.
 - Importar y exportar una conexión, una categoría o todo.
 
+## Instalar
+
+En la [página de versiones](https://github.com/vgege86/RemoteConnect/releases/latest):
+
+| Sistema | Fichero | Cómo |
+|---|---|---|
+| Windows | `RemoteConnect-…-setup.exe` | Se instala solo para tu usuario, sin permisos de administrador |
+| Debian 12 / Ubuntu 22.04 o posterior | `remoteconnect_…_amd64.deb` | `sudo apt install ./remoteconnect_…_amd64.deb` |
+| Sin instalar | `…-win-x64.zip` o `…-linux-x64.tar.gz` | Descomprimir y ejecutar |
+
+El instalador no está firmado: Windows SmartScreen puede avisar la primera vez («Más información» → «Ejecutar de todas
+formas»). Para actualizar se instala encima; las conexiones se conservan, también al desinstalar.
+
+Al abrirse, la aplicación pregunta a GitHub cuál es la última versión y, si hay una más nueva, lo indica en la barra. No
+envía datos tuyos ni descarga nada por su cuenta.
+
 ## Requisitos
 
 VNC y SSH no necesitan nada. Para RDP:
@@ -40,7 +56,14 @@ Ejecutable autónomo, que no necesita .NET instalado (`win-x64` en Windows, `lin
 dotnet publish src/RemoteConnect -c Release -r linux-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
 ```
 
-GitHub Actions publica los dos ejecutables como artefactos de cada compilación.
+GitHub Actions crea los instaladores en cada compilación y los guarda como artefactos.
+
+### Publicar una versión
+
+1. Subir el número en `Directory.Build.props` y llevarlo a `main`.
+2. En GitHub, Actions → build → «Run workflow», con la rama `main`.
+
+Eso crea la etiqueta y la versión con todos los ficheros. Las aplicaciones instaladas avisarán la próxima vez que se abran.
 
 Cada sistema se compila con su propio cliente RDP. Para comprobar desde Linux que la versión de Windows compila:
 

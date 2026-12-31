@@ -42,16 +42,23 @@ public sealed class App : Application
             var hostKeys = new HostKeyStore(Path.Combine(folder, "known_hosts.json"));
             var recent = new RecentConnections(Path.Combine(folder, "recent.json"));
             if (!vault.IsLocked)
-                return new MainWindow(store, vault, hostKeys, recent);
+                return CreateWindow();
 
             var unlock = new UnlockWindow(vault);
             unlock.Unlocked += () =>
             {
-                desktop.MainWindow = new MainWindow(store, vault, hostKeys, recent);
+                desktop.MainWindow = CreateWindow();
                 desktop.MainWindow.Show();
                 unlock.Close();
             };
             return unlock;
+
+            MainWindow CreateWindow()
+            {
+                var window = new MainWindow(store, vault, hostKeys, recent);
+                _ = window.CheckForUpdatesAsync();
+                return window;
+            }
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
         {

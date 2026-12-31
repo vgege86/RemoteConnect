@@ -44,6 +44,23 @@ public sealed partial class MainWindow : Window
 
     private static T Node<T>(object? sender) where T : class => (T)((Control)sender!).DataContext!;
 
+    /// <summary>Avisa en la barra si hay una versión nueva; si no se puede saber, no dice nada.</summary>
+    public async Task CheckForUpdatesAsync()
+    {
+        var current = typeof(MainWindow).Assembly.GetName().Version!;
+        if (await UpdateChecker.GetNewerAsync(current) is not { } latest)
+            return;
+        UpdateButton.Content = $"Versión {latest} disponible";
+        ToolTip.SetTip(UpdateButton, $"Tienes la {current.ToString(3)}. Abre la página de descarga.");
+        UpdateButton.IsVisible = true;
+    }
+
+    private async void OnOpenUpdate(object? sender, RoutedEventArgs e)
+    {
+        if (!await Launcher.LaunchUriAsync(new Uri(UpdateChecker.LatestReleasePage)))
+            await MessageDialog.ShowAsync(this, $"Descárgala de {UpdateChecker.LatestReleasePage}");
+    }
+
     // ---- Árbol ----
 
     private void RefreshTree(Guid? select = null)
