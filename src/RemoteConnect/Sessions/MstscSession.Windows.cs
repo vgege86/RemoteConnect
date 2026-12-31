@@ -186,6 +186,6 @@ internal sealed class MstscSession : RdpSession
         (1 or 2, _) or (_, 11 or 12) => null,
         (3, _) => "El servidor ha cerrado la sesión.",
         _ when string.IsNullOrWhiteSpace(e.Description) => $"La conexión se ha cerrado de forma inesperada (código {e.DisconnectCode}).",
-        _ => e.Description,
+        _ => $"{e.Description} (código {e.DisconnectCode})",
     };
 }

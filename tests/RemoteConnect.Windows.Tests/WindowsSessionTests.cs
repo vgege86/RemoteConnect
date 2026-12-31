@@ -44,11 +44,15 @@ public class WindowsSessionTests
         var first = await Task.WhenAny(connected, realEnded).WaitAsync(Timeout);
         Assert.True(first == connected, realEnded.IsCompleted ? realEnded.Result.Message ?? "terminó sin mensaje" : "");
 
-        await Task.Delay(TimeSpan.FromSeconds(8));
-        window.Width = 1100;
-        window.Height = 800;
-        await Task.Delay(TimeSpan.FromSeconds(10));
-        Assert.False(realEnded.IsCompleted, "La sesión se cerró al cambiar el tamaño.");
+        // Empieza a cambiar mientras el servidor aún inicia la sesión, que es cuando lo rechaza.
+        for (var i = 0; i < 6; i++)
+        {
+            window.Width = i % 2 == 0 ? 1100 : 900;
+            window.Height = i % 2 == 0 ? 800 : 600;
+            await Task.WhenAny(realEnded, Task.Delay(TimeSpan.FromSeconds(i == 0 ? 12 : 5)));
+            Assert.False(realEnded.IsCompleted, $"Se cerró en el cambio {i}: {(realEnded.IsCompleted ? realEnded.Result.Message ?? "sin mensaje" : "")}");
+        }
+
         window.Close();
     });
 
