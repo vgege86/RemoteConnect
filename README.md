@@ -12,6 +12,7 @@ Gestor de conexiones de Escritorio remoto (RDP), VNC y consola SSH para Windows 
 - VNC: portapapeles de texto y modo «solo ver».
 - Túneles SSH para llegar a equipos de otra red sin abrir puertos.
 - SSH: contraseña, clave privada o código de verificación, y comprobación de la identidad del servidor.
+- Ficheros de los servidores SSH (SFTP): enviar, descargar, renombrar y eliminar, también carpetas enteras.
 - Importar y exportar una conexión, una categoría o todo.
 
 ## Requisitos
@@ -82,6 +83,13 @@ la contraseña también coincida.
 
 Ctrl+Mayús+C copia y Ctrl+Mayús+V pega. El botón derecho copia la selección o, si no la hay, pega. La primera vez se
 muestra la huella del servidor para confirmarla; si después cambia, la conexión se detiene y avisa.
+
+## Ficheros por SFTP
+
+En una conexión SSH, el botón «Ficheros» abre un explorador de los ficheros del servidor, con la misma cuenta y el mismo
+túnel. Se envían y descargan ficheros y carpetas, también arrastrándolos a la lista; antes de reemplazar algo, pregunta.
+Al enviar sobre un fichero que ya existe se conservan su dueño y sus permisos, pero si la copia se corta queda incompleto.
+Los enlaces a carpetas que haya dentro de otra no se copian, y al eliminar un enlace no se toca el original.
 
 ## Túneles SSH
 

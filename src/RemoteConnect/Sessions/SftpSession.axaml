@@ -1,0 +1,49 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:sessions="using:RemoteConnect.Sessions"
+             x:Class="RemoteConnect.Sessions.SftpSession"
+             Background="{DynamicResource SystemControlBackgroundAltHighBrush}">
+  <Panel>
+    <TextBlock x:Name="Connecting" Text="Conectando…" HorizontalAlignment="Center" VerticalAlignment="Center" />
+    <DockPanel x:Name="Browser" IsVisible="False" Margin="8">
+      <StackPanel x:Name="Commands" DockPanel.Dock="Top" Spacing="4">
+        <DockPanel>
+          <Button DockPanel.Dock="Left" Classes="flat" Content="↑" Click="OnUp" ToolTip.Tip="Carpeta superior" AutomationProperties.Name="Carpeta superior" />
+          <Button DockPanel.Dock="Right" Classes="flat" Content="Actualizar" Click="OnRefresh" />
+          <TextBox x:Name="PathBox" KeyDown="OnPathKeyDown" />
+        </DockPanel>
+        <WrapPanel>
+          <Button Classes="flat" Content="Enviar ficheros…" Click="OnUploadFiles" />
+          <Button Classes="flat" Content="Enviar carpeta…" Click="OnUploadFolder" />
+          <Button Classes="flat" Content="Nueva carpeta…" Click="OnNewFolder" />
+          <Button x:Name="DownloadButton" Classes="flat" Content="Descargar…" Click="OnDownload" />
+          <Button x:Name="RenameButton" Classes="flat" Content="Cambiar nombre…" Click="OnRename" />
+          <Button x:Name="DeleteButton" Classes="flat" Content="Eliminar…" Click="OnDelete" />
+        </WrapPanel>
+      </StackPanel>
+      <DockPanel DockPanel.Dock="Bottom" Margin="4,8,4,0">
+        <Button x:Name="CancelButton" DockPanel.Dock="Right" Content="Cancelar" Click="OnCancel" IsVisible="False" />
+        <ProgressBar x:Name="Progress" DockPanel.Dock="Right" Width="200" Margin="12,0" Maximum="1" IsVisible="False" />
+        <TextBlock x:Name="Status" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+      </DockPanel>
+      <ListBox x:Name="List" SelectionMode="Multiple" Margin="0,8,0,0" DragDrop.AllowDrop="True"
+               SelectionChanged="OnSelectionChanged" DoubleTapped="OnListDoubleTapped" KeyDown="OnListKeyDown">
+        <ListBox.Styles>
+          <Style Selector="ListBoxItem">
+            <Setter Property="Padding" Value="8,3" />
+          </Style>
+        </ListBox.Styles>
+        <ListBox.ItemTemplate>
+          <DataTemplate DataType="sessions:SftpEntry">
+            <Grid ColumnDefinitions="24,*,100,150" Background="Transparent">
+              <TextBlock Text="{Binding Icon}" />
+              <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="{Binding Weight}" TextTrimming="CharacterEllipsis" />
+              <TextBlock Grid.Column="2" Text="{Binding Size}" HorizontalAlignment="Right" Margin="0,0,16,0" />
+              <TextBlock Grid.Column="3" Text="{Binding Modified}" Opacity="0.7" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </DockPanel>
+  </Panel>
+</UserControl>

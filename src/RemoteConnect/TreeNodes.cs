@@ -16,6 +16,7 @@ public sealed class ConnectionNode(ConnectionProfile connection, Category catego
     public Category Category { get; } = category;
     public string Name => Connection.Name;
     public string Protocol => Connection.Protocol.ToString().ToUpperInvariant();
+    public bool IsSsh => Connection.Protocol == ConnectionProtocol.Ssh;
     public string? ToolTip => string.IsNullOrWhiteSpace(Connection.Description) ? null : Connection.Description;
 
     public bool Matches(string filter) =>

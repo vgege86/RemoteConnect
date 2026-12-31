@@ -17,8 +17,9 @@ public enum SessionState
 }
 
 /// <summary>Pestaña con una sesión, o con el motivo por el que terminó y las opciones para continuar.</summary>
+/// <param name="files">Muestra los ficheros del servidor SSH en lugar de su consola.</param>
 /// <param name="services">Lo que necesitan las sesiones de la ventana que las contiene.</param>
-public sealed class SessionTab(ConnectionProfile connection, SessionServices services) : INotifyPropertyChanged
+public sealed class SessionTab(ConnectionProfile connection, bool files, SessionServices services) : INotifyPropertyChanged
 {
     private IRemoteSession? _session;
     private string? _password;
@@ -36,7 +37,10 @@ public sealed class SessionTab(ConnectionProfile connection, SessionServices ser
 
     public ConnectionProfile Connection { get; private set; } = connection;
 
-    public string Title => Connection.Name;
+    /// <summary>Muestra ficheros; al editar la conexión puede dejar de ser SSH.</summary>
+    public bool ShowsFiles => files && Connection.Protocol == ConnectionProtocol.Ssh;
+
+    public string Title => ShowsFiles ? $"{Connection.Name} · ficheros" : Connection.Name;
 
     public string ToolTip => string.IsNullOrWhiteSpace(Connection.Description)
         ? Connection.Address
@@ -117,6 +121,7 @@ public sealed class SessionTab(ConnectionProfile connection, SessionServices ser
         IRemoteSession session = Connection.Protocol switch
         {
             ConnectionProtocol.Vnc => new VncSession(Connection, _password, services, endpoint),
+            ConnectionProtocol.Ssh when files => new SftpSession(new SshConnector(Connection, _password, services, endpoint)),
             ConnectionProtocol.Ssh => new SshSession(new SshConnector(Connection, _password, services, endpoint)),
             _ => LocalSystem.CreateRdpSession(Connection with { Host = endpoint.Host, Port = endpoint.Port }, _password ?? ""),
         };

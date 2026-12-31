@@ -90,6 +90,7 @@ public sealed partial class MainWindow : Window
         if (connection is null)
             return;
         DetailsName.Text = connection.Name;
+        FilesButton.IsVisible = connection.Protocol == ConnectionProtocol.Ssh;
         var tunnel = connection.TunnelId is { } id ? $"a través de «{_store.Find(id)?.Name ?? "?"}»" : "";
         var account = connection.CredentialId is { } shared
             ? $"credencial «{_store.Credentials.Find(c => c.Id == shared)?.Name ?? "?"}»"
@@ -473,9 +474,17 @@ public sealed partial class MainWindow : Window
 
     private async void OnConnectNode(object? sender, RoutedEventArgs e) => await OpenAsync(Node<ConnectionNode>(sender).Connection);
 
-    private async Task OpenAsync(ConnectionProfile connection)
+    private async void OnOpenFiles(object? sender, RoutedEventArgs e) => await OpenAsync(Node<ConnectionNode>(sender).Connection, files: true);
+
+    private async void OnOpenSelectedFiles(object? sender, RoutedEventArgs e)
     {
-        if (_sessions.FirstOrDefault(s => s.Connection.Id == connection.Id) is { } open)
+        if (Tree.SelectedItem is ConnectionNode node)
+            await OpenAsync(node.Connection, files: true);
+    }
+
+    private async Task OpenAsync(ConnectionProfile connection, bool files = false)
+    {
+        if (_sessions.FirstOrDefault(s => s.Connection.Id == connection.Id && s.ShowsFiles == files) is { } open)
         {
             Tabs.SelectedItem = open;
             if (open.State == SessionState.Disconnected)
@@ -487,7 +496,7 @@ public sealed partial class MainWindow : Window
 
         if (await PrepareAsync(connection) is not var (resolved, password))
             return;
-        var tab = new SessionTab(resolved, _services);
+        var tab = new SessionTab(resolved, files, _services);
         tab.CloseRequested += Close;
         tab.ReconnectRequested += async t => await StartAsync(t);
         tab.EditRequested += async t =>

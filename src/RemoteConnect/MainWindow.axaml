@@ -28,7 +28,10 @@
             <ScrollViewer MaxHeight="140">
               <TextBlock x:Name="DetailsDescription" TextWrapping="Wrap" />
             </ScrollViewer>
-            <Button Content="Conectar" Click="OnConnectSelected" Margin="0,6,0,0" />
+            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,6,0,0">
+              <Button Content="Conectar" Click="OnConnectSelected" />
+              <Button x:Name="FilesButton" Content="Ficheros" Click="OnOpenSelectedFiles" />
+            </StackPanel>
           </StackPanel>
         </Border>
         <TreeView x:Name="Tree" SelectionChanged="OnTreeSelectionChanged" DoubleTapped="OnTreeDoubleTapped" KeyDown="OnTreeKeyDown">
@@ -58,6 +61,7 @@
                 <Panel.ContextMenu>
                   <ContextMenu>
                     <MenuItem Header="Conectar" Click="OnConnectNode" />
+                    <MenuItem Header="Ficheros (SFTP)" Click="OnOpenFiles" IsVisible="{Binding IsSsh}" />
                     <MenuItem Header="Editar…" Click="OnEditConnection" />
                     <MenuItem Header="Duplicar…" Click="OnDuplicateConnection" />
                     <MenuItem Header="Exportar…" Click="OnExportConnection" />

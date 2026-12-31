@@ -21,15 +21,20 @@ internal sealed class SshConnector(ConnectionProfile connection, string? passwor
 
     /// <summary>Hay que llamarlo en el hilo de la interfaz, porque puede preguntar al usuario.</summary>
     /// <exception cref="SessionException">No se ha podido conectar o el usuario ha cancelado.</exception>
-    public async Task<SshClient> ConnectAsync(CancellationToken cancellation)
+    public Task<SshClient> ConnectAsync(CancellationToken cancellation) => ConnectAsync(info => new SshClient(info), cancellation);
+
+    /// <inheritdoc cref="ConnectAsync(CancellationToken)"/>
+    public async Task<T> ConnectAsync<T>(Func<ConnectionInfo, T> create, CancellationToken cancellation)
+        where T : BaseClient
     {
         var hostKey = new HostKeyCheck(connection, services.HostKeys);
-        SshClient? client = null;
+        T? client = null;
         try
         {
             var authentication = await CreateAuthenticationAsync() ?? throw new SessionException(new SessionEnd(null));
             var info = new ConnectionInfo(endpoint.Host, endpoint.Port, connection.UserName, authentication) { Timeout = ConnectTimeout };
-            client = new SshClient(info) { KeepAliveInterval = KeepAlive };
+            client = create(info);
+            client.KeepAliveInterval = KeepAlive;
             client.HostKeyReceived += (_, e) => e.CanTrust = hostKey.Accept(e.HostKeyName, e.FingerPrintSHA256);
             await Task.Run(() => client.ConnectAsync(cancellation), cancellation);
             return client;
