@@ -125,6 +125,11 @@ internal sealed partial class FreeRdpSession : RdpSession
             }
 
             _process = process;
+            // Si el sistema cierra la aplicación, FreeRDP no debe quedarse conectado sin ventana.
+            EventHandler onProcessExit = (_, _) => Terminate(process);
+            AppDomain.CurrentDomain.ProcessExit += onProcessExit;
+            process.Exited += (_, _) => AppDomain.CurrentDomain.ProcessExit -= onProcessExit;
+            process.EnableRaisingEvents = true;
             process.ErrorDataReceived += OnError;
             process.BeginErrorReadLine();
             // Hay que leerla aunque no interese, o FreeRDP se bloquearía al llenarse.
