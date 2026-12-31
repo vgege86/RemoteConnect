@@ -1,0 +1,61 @@
+name: build
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  AVALONIA_TELEMETRY_OPTOUT: 1
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, rid: linux-x64 }
+          - { os: windows-latest, rid: win-x64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - run: dotnet test tests/RemoteConnect.Core.Tests
+
+      # Sesión real contra el propio equipo, con un usuario desechable.
+      - name: Habilitar Escritorio remoto
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $password = "Rc1!" + [guid]::NewGuid().ToString("N")
+          New-LocalUser -Name rctest -Password (ConvertTo-SecureString $password -AsPlainText -Force) | Out-Null
+          Add-LocalGroupMember -SID S-1-5-32-555 -Member rctest
+          Set-ItemProperty 'HKLM:\System\CurrentControlSet\Control\Terminal Server' fDenyTSConnections 0
+          Start-Service TermService
+          "::add-mask::$password"
+          "REMOTECONNECT_TEST_HOST=127.0.0.2" >> $env:GITHUB_ENV
+          "REMOTECONNECT_TEST_USER=$env:COMPUTERNAME\rctest" >> $env:GITHUB_ENV
+          "REMOTECONNECT_TEST_PASSWORD=$password" >> $env:GITHUB_ENV
+
+      - name: Probar la sesión de Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          dotnet test tests/RemoteConnect.Windows.Tests 2>&1 | Tee-Object -Variable output
+          if ($LASTEXITCODE -ne 0) {
+            "::error::" + (($output | Select-String -Pattern 'error|Error|Assert|   at ' | Select-Object -First 25) -join '%0A')
+            exit 1
+          }
+
+      - run: dotnet publish src/RemoteConnect -c Release -r ${{ matrix.rid }} --self-contained -o publish -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RemoteConnect-${{ matrix.rid }}
+          path: publish

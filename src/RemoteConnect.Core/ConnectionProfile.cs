@@ -37,8 +37,11 @@ public sealed record ConnectionProfile
     public bool SharePrinters { get; init; }
     public DriveSharing DriveSharing { get; init; }
 
-    /// <summary>Letras de unidad compartidas con <see cref="DriveSharing.Selected"/>, p. ej. <c>CD</c>.</summary>
-    public string DriveLetters { get; init; } = "";
+    /// <summary>
+    /// Carpetas compartidas con <see cref="DriveSharing.Selected"/>. En Windows solo valen unidades (<c>D:\</c>);
+    /// las que no existan en el equipo local se ignoran al conectar.
+    /// </summary>
+    public IReadOnlyList<string> SharedFolders { get; init; } = [];
 
     public ResolutionMode ResolutionMode { get; init; }
     public int FixedWidth { get; init; } = 1920;
@@ -61,8 +64,13 @@ public sealed record ConnectionProfile
             return "El equipo es obligatorio.";
         if (Uri.CheckHostName(Host) == UriHostNameType.Unknown)
             return $"«{Host}» no es un nombre de equipo ni una dirección IP válidos.";
+        // Un salto de línea colaría opciones adicionales en los argumentos de FreeRDP.
+        if (UserName.Any(char.IsControl) || SharedFolders.Any(f => f is null || f.Any(char.IsControl)))
+            return "El usuario o las carpetas compartidas contienen caracteres no válidos.";
         if (Port is < 1 or > 65535)
             return "El puerto debe estar entre 1 y 65535.";
+        if (DriveSharing == DriveSharing.Selected && SharedFolders.Any(f => f.Contains(',')))
+            return "Las carpetas compartidas no pueden tener comas en la ruta.";
         if (ResolutionMode == ResolutionMode.Fixed && (FixedWidth is < 200 or > 8192 || FixedHeight is < 200 or > 8192))
             return "La resolución fija debe estar entre 200 y 8192 píxeles.";
         return null;

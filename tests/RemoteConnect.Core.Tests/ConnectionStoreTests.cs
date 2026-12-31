@@ -14,7 +14,7 @@ public class ConnectionStoreTests : TempFolderTest
         {
             Name = "Servidor ñ", Description = "Línea 1\r\nLínea 2", Host = "10.0.0.5", Port = 3390,
             UserName = @"DOM\ana", ProtectedPassword = "abc", ShareClipboard = false, SharePrinters = true,
-            DriveSharing = DriveSharing.Selected, DriveLetters = "CD", ResolutionMode = ResolutionMode.Fixed,
+            DriveSharing = DriveSharing.Selected, SharedFolders = [@"C:\", "/home/ana"], ResolutionMode = ResolutionMode.Fixed,
             FixedWidth = 1280, FixedHeight = 720, VerifyServer = false, SendWindowsKeys = true,
         };
         var store = ConnectionStore.Load(StorePath);
@@ -23,7 +23,9 @@ public class ConnectionStoreTests : TempFolderTest
 
         var category = Assert.Single(ConnectionStore.Load(StorePath).Categories);
         Assert.Equal("Cliente 1", category.Name);
-        Assert.Equal(connection, Assert.Single(category.Connections));
+        var loaded = Assert.Single(category.Connections);
+        Assert.Equal(connection.SharedFolders, loaded.SharedFolders);
+        Assert.Equal(connection, loaded with { SharedFolders = connection.SharedFolders });
     }
 
     [Fact]
@@ -66,6 +68,15 @@ public class ConnectionStoreTests : TempFolderTest
 
         Assert.Empty(store.FindCategory("a")!.Connections);
         Assert.Equal("s2", Assert.Single(store.FindCategory("b")!.Connections).Name);
+    }
+
+    [Fact]
+    public void Rejects_line_breaks_that_would_inject_options()
+    {
+        var valid = new ConnectionProfile { Name = "x", Host = "h", UserName = "ana" };
+        Assert.Null(valid.Validate());
+        Assert.NotNull((valid with { UserName = "ana\n/drive:x,/" }).Validate());
+        Assert.NotNull((valid with { SharedFolders = ["/a\n/cert:ignore"] }).Validate());
     }
 
     [Theory]

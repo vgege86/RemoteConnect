@@ -50,7 +50,11 @@ public sealed class ConnectionStore
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_path))!);
         var temp = _path + ".tmp";
-        using (var stream = File.Create(temp))
+        File.Delete(temp);
+        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
+        if (!OperatingSystem.IsWindows())
+            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        using (var stream = new FileStream(temp, options))
         {
             JsonSerializer.Serialize(stream, new StoreFile(CurrentVersion, Categories), JsonDefaults.Options);
             stream.Flush(flushToDisk: true);
