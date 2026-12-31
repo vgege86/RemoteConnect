@@ -13,7 +13,8 @@ namespace RemoteConnect.Sessions;
 /// <summary>Sesión con el control ActiveX de Escritorio remoto de Windows, el mismo que usa <c>mstsc.exe</c>.</summary>
 internal sealed class MstscSession : RdpSession
 {
-    private const int MaxResizeAttempts = 5;
+    /// <summary>Uno por segundo: el primer inicio de sesión de un usuario puede tardar bastante.</summary>
+    private const int MaxResizeAttempts = 30;
 
     private readonly ConnectionProfile _connection;
     private readonly string _password;
@@ -165,7 +166,9 @@ internal sealed class MstscSession : RdpSession
         {
             _resizeRetry.Stop();
             control.SetResizeBehavior(ResizeBehavior.SmartReconnect);
-            client.Reconnect((uint)size.Width, (uint)size.Height);
+            // Conexión completa: IRdpClient.Reconnect puede acabar en un corte (4360) que la librería solo
+            // recupera cuando la inicia ella.
+            Connect();
         }
     }
 
