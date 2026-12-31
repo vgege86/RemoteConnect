@@ -17,19 +17,23 @@ public sealed partial class MainWindow : Window
     private static readonly FilePickerFileType CollectionType =
         new("Colección de RemoteConnect") { Patterns = ["*" + CollectionFile.Extension] };
 
+    private const int MaxRecent = 5;
+
     private readonly ConnectionStore _store;
     private readonly SecretVault _vault;
     private readonly SessionServices _services;
+    private readonly RecentConnections _recent;
     private readonly ObservableCollection<SessionTab> _sessions = [];
     private readonly HashSet<Guid> _collapsed = [];
     private WindowState _stateBeforeFullScreen;
     private GridLength _sidebarWidth;
     private bool _closeConfirmed;
 
-    public MainWindow(ConnectionStore store, SecretVault vault, HostKeyStore hostKeys)
+    public MainWindow(ConnectionStore store, SecretVault vault, HostKeyStore hostKeys, RecentConnections recent)
     {
         _store = store;
         _vault = vault;
+        _recent = recent;
         _services = new SessionServices(
             hostKeys, (title, label) => InputDialog.AskPasswordAsync(this, title, label), GetPasswordAsync,
             connection => [.. store.GetTunnelPath(connection).Select(store.Resolve)]);
@@ -45,39 +49,66 @@ public sealed partial class MainWindow : Window
     private void RefreshTree(Guid? select = null)
     {
         RememberCollapsed();
-        select ??= (Tree.SelectedItem as ConnectionNode)?.Connection.Id;
+        var selected = Tree.SelectedItem as ConnectionNode;
+        select ??= selected?.Connection.Id;
         var filter = FilterBox.Text?.Trim() ?? "";
 
-        var nodes = new List<CategoryNode>();
+        var nodes = new List<GroupNode>();
         foreach (var category in _store.Categories.OrderBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase))
         {
             var connections = category.Connections
-                .Select(c => new ConnectionNode(c, category))
+                .Select(c => new ConnectionNode(c, category, category.Id))
                 .Where(n => n.Matches(filter))
                 .OrderBy(n => n.Name, StringComparer.CurrentCultureIgnoreCase)
                 .ToList();
             if (filter.Length == 0 || connections.Count > 0)
-                nodes.Add(new CategoryNode(category, connections) { IsExpanded = filter.Length > 0 || !_collapsed.Contains(category.Id) });
+                nodes.Add(new CategoryNode(category, connections));
         }
 
+        // Al buscar sobran: sus conexiones ya salen en su categoría.
+        if (filter.Length == 0)
+            nodes.InsertRange(0, CreateShortcuts(nodes));
+        foreach (var node in nodes)
+            node.IsExpanded = filter.Length > 0 || !_collapsed.Contains(node.Key);
+
         Tree.ItemsSource = nodes;
-        Tree.SelectedItem = nodes.SelectMany(n => n.Connections).FirstOrDefault(n => n.Connection.Id == select);
+        // Una conexión puede estar en varios grupos: se prefiere el que tenía seleccionado y, si no, su categoría.
+        var matches = nodes.SelectMany(n => n.Connections).Where(n => n.Connection.Id == select).ToList();
+        Tree.SelectedItem = matches.Find(n => n.Group == selected?.Group) ?? matches.LastOrDefault();
         EmptyHint.Text = _store.Categories.Count == 0
             ? "Crea tu primera conexión o importa una colección."
             : "Haz doble clic en una conexión para abrirla.";
     }
 
+    private List<GroupNode> CreateShortcuts(List<GroupNode> categories)
+    {
+        var all = categories.SelectMany(n => n.Connections).ToList();
+        var favorites = all.FindAll(n => n.Connection.Favorite)
+            .OrderBy(n => n.Name, StringComparer.CurrentCultureIgnoreCase)
+            .Select(n => new ConnectionNode(n.Connection, n.Category, GroupNode.Favorites)).ToList();
+        var recent = _recent.Ids.Select(id => all.Find(n => n.Connection.Id == id)).OfType<ConnectionNode>()
+            .Where(n => !n.Connection.Favorite).Take(MaxRecent)
+            .Select(n => new ConnectionNode(n.Connection, n.Category, GroupNode.Recent)).ToList();
+
+        var shortcuts = new List<GroupNode>();
+        if (favorites.Count > 0)
+            shortcuts.Add(new GroupNode(GroupNode.Favorites, "Favoritos", favorites));
+        if (recent.Count > 0)
+            shortcuts.Add(new GroupNode(GroupNode.Recent, "Recientes", recent));
+        return shortcuts;
+    }
+
     private void RememberCollapsed()
     {
         // Con un filtro activo todo se muestra desplegado: no refleja lo que eligió el usuario.
-        if (Tree.ItemsSource is not List<CategoryNode> nodes || nodes.Count != _store.Categories.Count)
+        if (Tree.ItemsSource is not List<GroupNode> nodes || nodes.OfType<CategoryNode>().Count() != _store.Categories.Count)
             return;
         foreach (var node in nodes)
         {
             if (node.IsExpanded)
-                _collapsed.Remove(node.Category.Id);
+                _collapsed.Remove(node.Key);
             else
-                _collapsed.Add(node.Category.Id);
+                _collapsed.Add(node.Key);
         }
     }
 
@@ -138,7 +169,7 @@ public sealed partial class MainWindow : Window
     private async void OnDuplicateConnection(object? sender, RoutedEventArgs e)
     {
         var node = Node<ConnectionNode>(sender);
-        await EditAsync(node.Connection with { Id = Guid.NewGuid(), Name = node.Name + " (copia)" }, node.Category.Name);
+        await EditAsync(node.Connection with { Id = Guid.NewGuid(), Name = node.Name + " (copia)", Favorite = false }, node.Category.Name);
     }
 
     private async Task<bool> EditAsync(ConnectionProfile connection, string category)
@@ -150,6 +181,33 @@ public sealed partial class MainWindow : Window
         await SaveAsync();
         RefreshTree(result.Connection.Id);
         return true;
+    }
+
+    private async void OnToggleFavorite(object? sender, RoutedEventArgs e)
+    {
+        var node = Node<ConnectionNode>(sender);
+        _store.Put(node.Connection with { Favorite = !node.Connection.Favorite }, node.Category.Name);
+        await SaveAsync();
+        RefreshTree(node.Connection.Id);
+    }
+
+    private async void OnWake(object? sender, RoutedEventArgs e)
+    {
+        var connection = Node<ConnectionNode>(sender).Connection;
+        string message;
+        try
+        {
+            await WakeOnLan.SendAsync(WakeOnLan.ParseMac(connection.MacAddress)!);
+            message = $"Se ha enviado la señal de encendido a «{connection.Name}». Puede tardar un par de minutos en arrancar.";
+            if (connection.TunnelId is not null)
+                message += "\n\nOjo: se conecta por un túnel, y la señal solo llega a los equipos de tu propia red.";
+        }
+        catch (IOException ex)
+        {
+            message = $"No se ha podido enviar la señal de encendido: {ex.Message}";
+        }
+
+        await MessageDialog.ShowAsync(this, message);
     }
 
     private async void OnDeleteConnection(object? sender, RoutedEventArgs e)
@@ -482,21 +540,40 @@ public sealed partial class MainWindow : Window
             await OpenAsync(node.Connection, files: true);
     }
 
-    private async Task OpenAsync(ConnectionProfile connection, bool files = false)
+    private async void OnOpenAnother(object? sender, RoutedEventArgs e) => await OpenAsync(Node<ConnectionNode>(sender).Connection, another: true);
+
+    private async void OnConnectCategory(object? sender, RoutedEventArgs e)
     {
-        if (_sessions.FirstOrDefault(s => s.Connection.Id == connection.Id && s.ShowsFiles == files) is { } open)
+        var node = Node<CategoryNode>(sender);
+        if (node.Connections.Count == 0
+            || !await MessageDialog.ConfirmAsync(this, $"¿Abrir las conexiones de «{node.Name}» ({node.Connections.Count})?", "Conectar"))
+            return;
+        foreach (var connection in node.Connections)
+        {
+            // Si cancela una contraseña, no se le siguen pidiendo las demás.
+            if (!await OpenAsync(connection.Connection))
+                return;
+        }
+    }
+
+    /// <param name="another">Abre otra pestaña aunque ya haya una.</param>
+    /// <returns><c>false</c> si no se ha podido o el usuario ha cancelado.</returns>
+    private async Task<bool> OpenAsync(ConnectionProfile connection, bool files = false, bool another = false)
+    {
+        if (!another && _sessions.FirstOrDefault(s => s.Connection.Id == connection.Id && s.ShowsFiles == files) is { } open)
         {
             Tabs.SelectedItem = open;
             if (open.State == SessionState.Disconnected)
                 await StartAsync(open);
             else
                 open.Focus();
-            return;
+            return true;
         }
 
         if (await PrepareAsync(connection) is not var (resolved, password))
-            return;
-        var tab = new SessionTab(resolved, files, _services);
+            return false;
+        var used = _sessions.Where(s => s.Connection.Id == connection.Id && s.ShowsFiles == files).Select(s => s.Number).ToHashSet();
+        var tab = new SessionTab(resolved, files, _services) { Number = Enumerable.Range(1, used.Count + 1).First(n => !used.Contains(n)) };
         tab.CloseRequested += Close;
         tab.ReconnectRequested += async t => await StartAsync(t);
         tab.EditRequested += async t =>
@@ -506,11 +583,14 @@ public sealed partial class MainWindow : Window
                 await StartAsync(t);
         };
 
+        _recent.Add(connection.Id);
+        RefreshTree();
         _sessions.Add(tab);
         SessionArea.Children.Add(tab.View);
         Tabs.SelectedItem = tab;
         tab.Start(resolved, password);
         UpdateSessionArea();
+        return true;
     }
 
     private async Task StartAsync(SessionTab tab)

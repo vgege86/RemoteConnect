@@ -51,6 +51,7 @@ public static class CollectionImporter
             {
                 Id = ids[imported.Id],
                 ProtectedPassword = protectedPassword,
+                Favorite = current?.Favorite ?? false,
                 // Un túnel que no viene en el fichero se deja tal cual: es mejor que falle y avise a que se
                 // conecte directamente a otro equipo con la misma dirección.
                 TunnelId = imported.TunnelId is { } tunnel ? ids.GetValueOrDefault(tunnel, tunnel) : null,

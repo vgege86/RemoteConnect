@@ -29,7 +29,7 @@ jobs:
       - run: dotnet test tests/RemoteConnect.Core.Tests
 
       # Sesión real contra el propio equipo, con un usuario desechable.
-      - name: Habilitar Escritorio remoto
+      - name: Habilitar Escritorio remoto y SSH
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -38,6 +38,10 @@ jobs:
           Add-LocalGroupMember -SID S-1-5-32-555 -Member rctest
           Set-ItemProperty 'HKLM:\System\CurrentControlSet\Control\Terminal Server' fDenyTSConnections 0
           Start-Service TermService
+          if (-not (Get-Service sshd -ErrorAction SilentlyContinue)) { Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0 | Out-Null }
+          if (Get-LocalGroup 'OpenSSH Users' -ErrorAction SilentlyContinue) { Add-LocalGroupMember 'OpenSSH Users' -Member rctest }
+          Start-Service sshd
+          "REMOTECONNECT_TEST_SSH_USER=rctest" >> $env:GITHUB_ENV
           "::add-mask::$password"
           "REMOTECONNECT_TEST_HOST=127.0.0.2" >> $env:GITHUB_ENV
           "REMOTECONNECT_TEST_USER=$env:COMPUTERNAME\rctest" >> $env:GITHUB_ENV

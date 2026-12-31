@@ -3,6 +3,8 @@
 Gestor de conexiones de Escritorio remoto (RDP), VNC y consola SSH para Windows y Linux, en .NET 10.
 
 - Conexiones con descripción, agrupadas por categorías o clientes, y buscador.
+- Favoritos y recientes, abrir de una vez todas las conexiones de un cliente y varias consolas del mismo servidor.
+- Encender equipos por red (Wake-on-LAN).
 - Contraseñas guardadas y cifradas: no se piden en cada conexión.
 - Credenciales compartidas: una cuenta para todas las máquinas de un cliente, que se cambia una sola vez.
 - Contraseña maestra opcional, que se pide al abrir la aplicación.
@@ -57,7 +59,8 @@ dotnet test tests/RemoteConnect.Core.Tests
 ## Dónde se guardan los datos
 
 En `%APPDATA%\RemoteConnect` (Windows) o `~/.config/RemoteConnect` (Linux). `connections.json` contiene las conexiones
-y `connections.json.bak` la versión anterior; `known_hosts.json`, los servidores SSH en los que confías.
+y `connections.json.bak` la versión anterior; `known_hosts.json`, los servidores SSH en los que confías, y
+`recent.json`, las últimas conexiones abiertas.
 
 - **Windows:** las contraseñas se cifran con DPAPI, ligadas a tu cuenta de usuario.
 - **Linux:** se cifran con AES-256 y una clave guardada en el fichero `key`, que solo puede leer tu usuario. Quien consiga
@@ -100,6 +103,8 @@ mientras dura la sesión; otros usuarios con sesión en tu mismo equipo podrían
 
 ## Limitaciones conocidas
 
+- Wake-on-LAN: la señal solo llega a los equipos de tu propia red, no a los que están tras un túnel, y el equipo tiene que
+  tenerlo activado en la BIOS y en la tarjeta de red.
 - RDP por túnel: el cliente ve una dirección local, no el nombre del equipo, y Windows puede avisar de que el
   certificado no coincide.
 

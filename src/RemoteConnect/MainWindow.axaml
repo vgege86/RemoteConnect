@@ -36,7 +36,7 @@
         </Border>
         <TreeView x:Name="Tree" SelectionChanged="OnTreeSelectionChanged" DoubleTapped="OnTreeDoubleTapped" KeyDown="OnTreeKeyDown">
           <TreeView.Styles>
-            <Style Selector="TreeViewItem" x:DataType="local:CategoryNode">
+            <Style Selector="TreeViewItem" x:DataType="local:GroupNode">
               <Setter Property="IsExpanded" Value="{ReflectionBinding IsExpanded, Mode=TwoWay, FallbackValue=False}" />
             </Style>
           </TreeView.Styles>
@@ -45,6 +45,7 @@
               <Panel Background="Transparent">
                 <Panel.ContextMenu>
                   <ContextMenu>
+                    <MenuItem Header="Conectar todas" Click="OnConnectCategory" />
                     <MenuItem Header="Nueva conexión aquí…" Click="OnNewConnectionInCategory" />
                     <MenuItem Header="Usar una credencial en todas…" Click="OnShareCredential" />
                     <MenuItem Header="Cambiar nombre…" Click="OnRenameCategory" />
@@ -56,12 +57,19 @@
                 <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" />
               </Panel>
             </TreeDataTemplate>
+            <TreeDataTemplate DataType="local:GroupNode" ItemsSource="{Binding Connections}">
+              <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </TreeDataTemplate>
             <TreeDataTemplate DataType="local:ConnectionNode">
               <Panel Background="Transparent" ToolTip.Tip="{Binding ToolTip}">
                 <Panel.ContextMenu>
                   <ContextMenu>
                     <MenuItem Header="Conectar" Click="OnConnectNode" />
                     <MenuItem Header="Ficheros (SFTP)" Click="OnOpenFiles" IsVisible="{Binding IsSsh}" />
+                    <MenuItem Header="Abrir otra consola" Click="OnOpenAnother" IsVisible="{Binding IsSsh}" />
+                    <MenuItem Header="Encender (Wake-on-LAN)" Click="OnWake" IsVisible="{Binding CanWake}" />
+                    <Separator />
+                    <MenuItem Header="{Binding FavoriteLabel}" Click="OnToggleFavorite" />
                     <MenuItem Header="Editar…" Click="OnEditConnection" />
                     <MenuItem Header="Duplicar…" Click="OnDuplicateConnection" />
                     <MenuItem Header="Exportar…" Click="OnExportConnection" />
@@ -71,7 +79,7 @@
                 </Panel.ContextMenu>
                 <StackPanel Orientation="Horizontal" Spacing="8">
                   <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
-                  <TextBlock Text="{Binding Protocol}" FontSize="10" Opacity="0.55" VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding Detail}" FontSize="10" Opacity="0.55" VerticalAlignment="Center" />
                 </StackPanel>
               </Panel>
             </TreeDataTemplate>

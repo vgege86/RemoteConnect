@@ -40,7 +40,10 @@ public sealed class SessionTab(ConnectionProfile connection, bool files, Session
     /// <summary>Muestra ficheros; al editar la conexión puede dejar de ser SSH.</summary>
     public bool ShowsFiles => files && Connection.Protocol == ConnectionProtocol.Ssh;
 
-    public string Title => ShowsFiles ? $"{Connection.Name} · ficheros" : Connection.Name;
+    /// <summary>Distingue varias consolas del mismo servidor, desde 1.</summary>
+    public int Number { get; init; } = 1;
+
+    public string Title => ShowsFiles ? $"{Connection.Name} · ficheros" : Number > 1 ? $"{Connection.Name} ({Number})" : Connection.Name;
 
     public string ToolTip => string.IsNullOrWhiteSpace(Connection.Description)
         ? Connection.Address

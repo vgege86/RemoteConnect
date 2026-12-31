@@ -59,7 +59,7 @@ public static class CollectionFile
         return Serialize(new Envelope(FormatName, CurrentVersion, Encrypted: new Encrypted(PasswordKey.Iterations, salt, nonce, tag, data)));
 
         ExportedConnection ToExported(ConnectionProfile connection) =>
-            new(connection with { ProtectedPassword = null }, Reveal(connection.ProtectedPassword, connection.Name));
+            new(connection with { ProtectedPassword = null, Favorite = false }, Reveal(connection.ProtectedPassword, connection.Name));
 
         string? Reveal(string? stored, string name)
         {

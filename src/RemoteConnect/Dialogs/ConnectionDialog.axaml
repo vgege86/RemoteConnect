@@ -84,9 +84,13 @@
         <CheckBox x:Name="ViewOnlyBox" Content="Solo ver, sin enviar teclado ni ratón" />
         </StackPanel>
 
-        <TextBlock x:Name="AdvancedTitle" Classes="section" Text="Avanzado" />
+        <TextBlock Classes="section" Text="Avanzado" />
         <CheckBox x:Name="KeysBox" Content="Enviar Alt+Tab, Win, etc. al equipo remoto" />
         <CheckBox x:Name="VerifyBox" Content="Comprobar la identidad del servidor" />
+        <StackPanel Orientation="Horizontal" Spacing="12">
+          <TextBlock Text="Dirección MAC" VerticalAlignment="Center" />
+          <TextBox x:Name="MacBox" Width="260" PlaceholderText="Opcional, para encenderlo por red" />
+        </StackPanel>
       </StackPanel>
     </ScrollViewer>
   </DockPanel>

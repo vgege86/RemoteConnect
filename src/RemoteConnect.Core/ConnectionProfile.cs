@@ -74,6 +74,12 @@ public sealed record ConnectionProfile
     /// <summary>Enviar Alt+Tab, Win, etc. al equipo remoto en lugar de al local.</summary>
     public bool SendWindowsKeys { get; init; }
 
+    /// <summary>Aparece también en el grupo de favoritos; es una preferencia de este equipo y no se exporta.</summary>
+    public bool Favorite { get; init; }
+
+    /// <summary>Para encender el equipo por red; vacía si no se usa.</summary>
+    public string MacAddress { get; init; } = "";
+
     public string Address => Port == DefaultPort(Protocol) ? Host : Host.Contains(':') ? $"[{Host}]:{Port}" : $"{Host}:{Port}";
 
     public static int DefaultPort(ConnectionProtocol protocol) => protocol switch
@@ -99,6 +105,8 @@ public sealed record ConnectionProfile
             return "El puerto debe estar entre 1 y 65535.";
         if (Protocol == ConnectionProtocol.Ssh && CredentialId is null && string.IsNullOrWhiteSpace(UserName))
             return "SSH necesita un usuario.";
+        if (MacAddress.Length > 0 && WakeOnLan.ParseMac(MacAddress) is null)
+            return "La dirección MAC debe tener 12 dígitos hexadecimales, como 00:1A:2B:3C:4D:5E.";
         if (DriveSharing == DriveSharing.Selected && SharedFolders.Any(f => f.Contains(',')))
             return "Las carpetas compartidas no pueden tener comas en la ruta.";
         if (ResolutionMode == ResolutionMode.Fixed && (FixedWidth is < 200 or > 8192 || FixedHeight is < 200 or > 8192))

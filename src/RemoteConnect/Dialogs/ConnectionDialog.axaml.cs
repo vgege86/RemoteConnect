@@ -57,6 +57,7 @@ public sealed partial class ConnectionDialog : Window
         HeightBox.Value = connection.FixedHeight;
         KeysBox.IsChecked = connection.SendWindowsKeys;
         VerifyBox.IsChecked = connection.VerifyServer;
+        MacBox.Text = connection.MacAddress;
 
         // Las guardadas se muestran aunque ahora no existan (un USB sin conectar, por ejemplo).
         foreach (var folder in LocalSystem.GetShareableFolders().Union(connection.SharedFolders))
@@ -85,7 +86,7 @@ public sealed partial class ConnectionDialog : Window
         VncNote.IsVisible = ViewOnlyBox.IsVisible = vnc;
         ResourcesTitle.IsVisible = ClipboardBox.IsVisible = ScreenPanel.IsVisible = !ssh;
         PrintersBox.IsVisible = DrivesPanel.IsVisible = KeysBox.IsVisible = rdp;
-        AdvancedTitle.IsVisible = VerifyBox.IsVisible = !vnc;
+        VerifyBox.IsVisible = !vnc;
         UpdateAccount();
         UpdateFolders();
     }
@@ -189,6 +190,7 @@ public sealed partial class ConnectionDialog : Window
             FixedHeight = (int)(HeightBox.Value ?? _original.FixedHeight),
             SendWindowsKeys = KeysBox.IsChecked == true,
             VerifyServer = VerifyBox.IsChecked == true,
+            MacAddress = MacBox.Text?.Trim() ?? "",
         };
 
         var category = CategoryBox.Text?.Trim() ?? "";

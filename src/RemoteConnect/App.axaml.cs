@@ -40,13 +40,14 @@ public sealed class App : Application
             var store = ConnectionStore.Load(storePath);
             var vault = new SecretVault(store, LocalSystem.CreateProtector(folder));
             var hostKeys = new HostKeyStore(Path.Combine(folder, "known_hosts.json"));
+            var recent = new RecentConnections(Path.Combine(folder, "recent.json"));
             if (!vault.IsLocked)
-                return new MainWindow(store, vault, hostKeys);
+                return new MainWindow(store, vault, hostKeys, recent);
 
             var unlock = new UnlockWindow(vault);
             unlock.Unlocked += () =>
             {
-                desktop.MainWindow = new MainWindow(store, vault, hostKeys);
+                desktop.MainWindow = new MainWindow(store, vault, hostKeys, recent);
                 desktop.MainWindow.Show();
                 unlock.Close();
             };

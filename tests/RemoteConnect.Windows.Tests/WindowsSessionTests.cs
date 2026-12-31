@@ -1,16 +1,18 @@
-using System.Runtime.ExceptionServices;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using RemoteConnect.Core;
+using RemoteConnect.Dialogs;
 using RemoteConnect.Platform;
 using RemoteConnect.Sessions;
+using Renci.SshNet;
 
 namespace RemoteConnect.Windows.Tests;
 
 /// <summary>
 /// Usa el control de Escritorio remoto de verdad. La prueba contra un servidor necesita REMOTECONNECT_TEST_HOST,
-/// REMOTECONNECT_TEST_USER y REMOTECONNECT_TEST_PASSWORD; sin ellas solo se prueba un equipo inaccesible.
+/// REMOTECONNECT_TEST_USER y REMOTECONNECT_TEST_PASSWORD, y la de SSH, REMOTECONNECT_TEST_SSH_USER; sin ellas se omite esa parte.
 /// </summary>
 public class WindowsSessionTests
 {
@@ -59,6 +61,114 @@ public class WindowsSessionTests
         window.Close();
     });
 
+    [Fact]
+    public void Every_window_opens() => RunOnUiThread(async () =>
+    {
+        var folder = Directory.CreateTempSubdirectory("remoteconnect-tests").FullName;
+        var store = ConnectionStore.Load(Path.Combine(folder, "connections.json"));
+        var vault = new SecretVault(store, LocalSystem.CreateProtector(folder));
+        var credential = new Credential { Name = "Cuenta", UserName = "ana", ProtectedPassword = vault.Protect("contraseña ñ") };
+        store.PutCredential(credential);
+        foreach (var protocol in Enum.GetValues<ConnectionProtocol>())
+        {
+            store.Put(new ConnectionProfile
+            {
+                Name = protocol.ToString(), Protocol = protocol, Host = "srv", Favorite = protocol == ConnectionProtocol.Ssh, CredentialId = credential.Id,
+            }, "Cliente");
+        }
+
+        vault.SetMasterPassword("maestra ñ");
+        store = ConnectionStore.Load(Path.Combine(folder, "connections.json"));
+        vault = new SecretVault(store, LocalSystem.CreateProtector(folder));
+        await ShowAsync(new UnlockWindow(vault));
+        Assert.True(vault.Unlock("maestra ñ"));
+        Assert.Equal("contraseña ñ", vault.Unprotect(store.Credentials[0].ProtectedPassword!));
+
+        var recent = new RecentConnections(Path.Combine(folder, "recent.json"));
+        recent.Add(store.Categories[0].Connections[0].Id);
+        await ShowAsync(new MainWindow(store, vault, new HostKeyStore(Path.Combine(folder, "known_hosts.json")), recent));
+        Task<Credential?> NoEdit(Window owner, Credential edited) => Task.FromResult<Credential?>(null);
+        foreach (var connection in store.Categories[0].Connections)
+            await ShowAsync(new ConnectionDialog(connection, "Cliente", store, vault, NoEdit));
+        await ShowAsync(new CredentialsDialog(store, NoEdit, (_, _) => Task.CompletedTask, null));
+        await ShowAsync(new CredentialDialog(credential, vault, _ => false));
+        await ShowAsync(new MasterPasswordDialog(vault));
+        await ShowAsync(new ExportDialog());
+    });
+
+    [Fact]
+    public void Ssh_console_files_and_tunnels_work() => RunOnUiThread(async () =>
+    {
+        if (Environment.GetEnvironmentVariable("REMOTECONNECT_TEST_SSH_USER") is not { Length: > 0 } user)
+            return;
+
+        var password = Environment.GetEnvironmentVariable("REMOTECONNECT_TEST_PASSWORD")!;
+        var folder = Directory.CreateTempSubdirectory("remoteconnect-tests").FullName;
+        var ssh = new ConnectionProfile
+        {
+            Name = "ssh", Protocol = ConnectionProtocol.Ssh, Host = "127.0.0.1", Port = 22, UserName = user, VerifyServer = false,
+        };
+        var services = new SessionServices(new HostKeyStore(Path.Combine(folder, "known_hosts.json")),
+            (_, _) => Task.FromResult<string?>(null), _ => Task.FromResult((true, (string?)password)), _ => [ssh]);
+
+        await ConnectAsync(new SessionTab(ssh, false, services), password);
+        await ConnectAsync(new SessionTab(ssh, true, services), password);
+        await ConnectAsync(new SessionTab(ssh with { Id = Guid.NewGuid(), TunnelId = ssh.Id }, false, services), password);
+        await ConnectAsync(new SessionTab(new ConnectionProfile
+        {
+            Name = "rdp por túnel", Host = Environment.GetEnvironmentVariable("REMOTECONNECT_TEST_HOST")!, VerifyServer = false, TunnelId = ssh.Id,
+            UserName = Environment.GetEnvironmentVariable("REMOTECONNECT_TEST_USER")!,
+        }, false, services), password);
+
+        var source = Directory.CreateDirectory(Path.Combine(folder, "envío")).FullName;
+        Directory.CreateDirectory(Path.Combine(source, "sub", "vacía"));
+        var content = new byte[3_000_000];
+        Random.Shared.NextBytes(content);
+        await File.WriteAllBytesAsync(Path.Combine(source, "sub", "año.bin"), content);
+        using var client = await new SshConnector(ssh, password, services, new Endpoint(ssh.Host, ssh.Port))
+            .ConnectAsync(info => new SftpClient(info), CancellationToken.None);
+        var home = client.WorkingDirectory;
+        var upload = await SftpTransfer.PlanUploadAsync(client, [source], home, CancellationToken.None);
+        Assert.Empty(await SftpTransfer.UploadAsync(client, upload, new TransferProgress(0), CancellationToken.None));
+
+        var remote = (await SftpTransfer.ListAsync(client, home, CancellationToken.None)).FindAll(f => f.Name == "envío");
+        var target = Directory.CreateDirectory(Path.Combine(folder, "vuelta")).FullName;
+        var download = await SftpTransfer.PlanDownloadAsync(client, remote, target, CancellationToken.None);
+        Assert.Empty(download.Problems);
+        Assert.Empty(await SftpTransfer.DownloadAsync(client, download, new TransferProgress(0), CancellationToken.None));
+        Assert.Equal(content, await File.ReadAllBytesAsync(Path.Combine(target, "envío", "sub", "año.bin")));
+        Assert.True(Directory.Exists(Path.Combine(target, "envío", "sub", "vacía")));
+
+        var again = await SftpTransfer.PlanUploadAsync(client, [source], home, CancellationToken.None);
+        Assert.True(Assert.Single(again.Files).Exists);
+        await SftpTransfer.DeleteAsync(client, remote, CancellationToken.None);
+        Assert.DoesNotContain(await SftpTransfer.ListAsync(client, home, CancellationToken.None), f => f.Name == "envío");
+    });
+
+    private static async Task ShowAsync(Window window)
+    {
+        window.Show();
+        await Task.Delay(500);
+        Assert.True(window.IsVisible && window.Bounds is { Width: > 100, Height: > 50 }, window.GetType().Name);
+        window.Close();
+    }
+
+    private static async Task ConnectAsync(SessionTab tab, string password)
+    {
+        var window = new Window { Width = 900, Height = 600, Content = tab.View };
+        tab.View.IsVisible = true;
+        window.Show();
+        tab.Start(tab.Connection, password);
+        for (var i = 0; i < Timeout.TotalSeconds * 5 && tab.State == SessionState.Connecting; i++)
+            await Task.Delay(200);
+        // Un momento más, por si se corta nada más conectar.
+        await Task.Delay(2000);
+        var message = string.Join(' ', tab.View.GetLogicalDescendants().OfType<SelectableTextBlock>().Select(t => t.Text));
+        Assert.True(tab.State == SessionState.Connected, $"{tab.Title}: {tab.State} {message}");
+        tab.Stop();
+        window.Close();
+    }
+
     private static (Window Window, Task Connected, Task<SessionEnd> Ended, Func<int> Connections) Open(ConnectionProfile profile, string password)
     {
         var connected = new TaskCompletionSource();
@@ -76,32 +186,20 @@ public class WindowsSessionTests
         return (window, connected.Task, ended.Task, () => connections);
     }
 
-    private static void RunOnUiThread(Func<Task> test)
+    /// <summary>Avalonia solo se puede iniciar una vez por proceso: todas las pruebas comparten su hilo.</summary>
+    private static readonly Lazy<Dispatcher> UiThread = new(() =>
     {
-        Exception? failure = null;
+        var ready = new TaskCompletionSource<Dispatcher>();
         var thread = new Thread(() =>
         {
             Program.BuildAvaloniaApp().SetupWithoutStarting();
-            using var done = new CancellationTokenSource();
-            Dispatcher.UIThread.Post(async () =>
-            {
-                try
-                {
-                    await test();
-                }
-                catch (Exception ex)
-                {
-                    failure = ex;
-                }
-
-                done.Cancel();
-            });
-            Dispatcher.UIThread.MainLoop(done.Token);
-        });
+            ready.SetResult(Dispatcher.UIThread);
+            Dispatcher.UIThread.MainLoop(CancellationToken.None);
+        }) { IsBackground = true };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
-        thread.Join();
-        if (failure is not null)
-            ExceptionDispatchInfo.Capture(failure).Throw();
-    }
+        return ready.Task.GetAwaiter().GetResult();
+    });
+
+    private static void RunOnUiThread(Func<Task> test) => UiThread.Value.InvokeAsync(test).GetAwaiter().GetResult();
 }
