@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using Avalonia.Controls;
 using Avalonia.Platform;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using RemoteConnect.Core;
 
 namespace RemoteConnect.Sessions;
@@ -52,8 +53,10 @@ internal sealed partial class FreeRdpSession : RdpSession
 
     public override void FocusRemote()
     {
-        if (_child != 0)
-            _x11?.Focus(_child);
+        if (_child == 0)
+            return;
+        _x11?.SetShield(_host, false);
+        _x11?.Focus(_child);
     }
 
     protected override IPlatformHandle CreateNativeControlCore(IPlatformHandle parent)
@@ -113,6 +116,9 @@ internal sealed partial class FreeRdpSession : RdpSession
                 RaiseConnected();
             _wasConnected = true;
         }
+
+        // Con la pantalla dividida, solo recibe el teclado la parte que se está usando.
+        _x11.SetShield(_host, this.FindAncestorOfType<SessionView>() is { ShowsHeader: true, IsActive: false });
     }
 
     private void Start((int Width, int Height) size)

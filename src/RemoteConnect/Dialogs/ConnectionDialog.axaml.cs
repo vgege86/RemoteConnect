@@ -26,13 +26,13 @@ public sealed partial class ConnectionDialog : Window
         InitializeComponent();
 
         // En el orden de ConnectionProtocol.
-        ProtocolBox.ItemsSource = new[] { "Escritorio remoto (RDP)", "VNC", "Consola SSH" };
+        ProtocolBox.ItemsSource = new[] { "Escritorio remoto (RDP)", "VNC", "Consola SSH", "Página web" };
         PortBox.Value = connection.Port;
         ProtocolBox.SelectedIndex = (int)connection.Protocol;
         NameBox.Text = connection.Name;
         CategoryBox.ItemsSource = store.Categories.Select(c => c.Name).ToList();
         CategoryBox.Text = category;
-        HostBox.Text = connection.Host;
+        HostBox.Text = connection is { Protocol: ConnectionProtocol.Web, Host.Length: > 0 } ? connection.Address : connection.Host;
         KeyBox.Text = connection.PrivateKeyPath;
         ViewOnlyBox.IsChecked = connection.ViewOnly;
         var choices = new List<Choice> { new(null, "Ninguno: conexión directa") };
@@ -79,17 +79,28 @@ public sealed partial class ConnectionDialog : Window
         if (e.RemovedItems.Count > 0 && ProtocolBox.ItemsSource is string[] names
             && PortBox.Value == ConnectionProfile.DefaultPort((ConnectionProtocol)Array.IndexOf(names, e.RemovedItems[0])))
             PortBox.Value = ConnectionProfile.DefaultPort(Protocol);
-        // La cuenta de los otros tipos no suele ser la de VNC, que además la protege mucho peor.
-        if (e.RemovedItems.Count > 0 && Protocol == ConnectionProtocol.Vnc)
+        // Una web se escribe con su dirección completa, y los demás, solo con el equipo.
+        var host = HostBox.Text?.Trim() ?? "";
+        if (Protocol == ConnectionProtocol.Web && host.Length > 0 && !host.Contains("://"))
+            HostBox.Text = $"https://{host}";
+        else if (Protocol != ConnectionProtocol.Web && host.Contains("://") && _original.WithWebAddress(host) is { } page)
+            HostBox.Text = page.Host;
+        // La cuenta de los otros tipos no suele ser la de una web ni la de VNC, que además la protege mucho peor.
+        if (e.RemovedItems.Count > 0 && Protocol is ConnectionProtocol.Vnc or ConnectionProtocol.Web)
             CredentialBox.SelectedIndex = 0;
 
-        bool rdp = Protocol == ConnectionProtocol.Rdp, vnc = Protocol == ConnectionProtocol.Vnc, ssh = Protocol == ConnectionProtocol.Ssh;
+        bool rdp = Protocol == ConnectionProtocol.Rdp, vnc = Protocol == ConnectionProtocol.Vnc, ssh = Protocol == ConnectionProtocol.Ssh, web = Protocol == ConnectionProtocol.Web;
+        HostLabel.Text = web ? "Dirección" : "Equipo";
+        HostBox.PlaceholderText = web ? "https://192.168.1.1" : "Nombre o dirección IP";
+        PasswordBox.PlaceholderText = web ? "Opcional, para copiarla" : "Vacía: se pedirá al conectar";
+        PortLabel.IsVisible = PortBox.IsVisible = !web;
+        WebNote.IsVisible = web;
         UserBox.PlaceholderText = rdp ? @"usuario o DOMINIO\usuario" : null;
         KeyLabel.IsVisible = KeyPanel.IsVisible = ssh;
         VncNote.IsVisible = ViewOnlyBox.IsVisible = vnc;
-        ResourcesTitle.IsVisible = ClipboardBox.IsVisible = ScreenPanel.IsVisible = !ssh;
+        ResourcesTitle.IsVisible = ClipboardBox.IsVisible = ScreenPanel.IsVisible = rdp || vnc;
         PrintersBox.IsVisible = DrivesPanel.IsVisible = KeysBox.IsVisible = rdp;
-        VerifyBox.IsVisible = !vnc;
+        VerifyBox.IsVisible = rdp || ssh;
         GatewayPanel.IsVisible = rdp;
         UpdateAccount();
         UpdateFolders();
@@ -211,7 +222,16 @@ public sealed partial class ConnectionDialog : Window
         };
 
         var category = CategoryBox.Text?.Trim() ?? "";
-        Error.Text = connection.Validate() ?? (category.Length == 0 ? "La categoría es obligatoria." : null);
+        string? problem = null;
+        if (Protocol == ConnectionProtocol.Web)
+        {
+            if (connection.WithWebAddress(connection.Host) is { } web)
+                connection = web;
+            else
+                problem = "Escribe la dirección completa de la página, que empieza por http:// o https://, sin usuario ni contraseña.";
+        }
+
+        Error.Text = problem ?? connection.Validate() ?? (category.Length == 0 ? "La categoría es obligatoria." : null);
         Error.IsVisible = Error.Text is not null;
         if (Error.Text is null)
             Close(new Result(connection, category));

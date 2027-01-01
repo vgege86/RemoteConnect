@@ -5,6 +5,9 @@ public enum ConnectionProtocol
     Rdp,
     Vnc,
     Ssh,
+
+    /// <summary>Página de administración, que se abre en el navegador.</summary>
+    Web,
 }
 
 public enum ResolutionMode
@@ -62,6 +65,12 @@ public sealed record ConnectionProfile
     /// <summary>Credencial compartida para la puerta de enlace; <c>null</c> para entrar con la cuenta del equipo.</summary>
     public Guid? GatewayCredentialId { get; init; }
 
+    /// <summary>Web: usar <c>https</c> en lugar de <c>http</c>.</summary>
+    public bool WebSecure { get; init; } = true;
+
+    /// <summary>Web: lo que sigue al equipo y al puerto, desde la barra; vacío para la página principal.</summary>
+    public string WebPath { get; init; } = "";
+
     /// <summary>VNC: ver sin enviar teclado ni ratón.</summary>
     public bool ViewOnly { get; init; }
 
@@ -91,7 +100,7 @@ public sealed record ConnectionProfile
     /// <summary>Para encender el equipo por red; vacía si no se usa.</summary>
     public string MacAddress { get; init; } = "";
 
-    public string Address => Port == DefaultPort(Protocol) ? Host : Host.Contains(':') ? $"[{Host}]:{Port}" : $"{Host}:{Port}";
+    public string Address => Protocol == ConnectionProtocol.Web ? GetWebUrl(Host, Port) : Port == DefaultPort(Protocol) ? Host : Host.Contains(':') ? $"[{Host}]:{Port}" : $"{Host}:{Port}";
 
     public const int DefaultGatewayPort = 443;
 
@@ -101,8 +110,23 @@ public sealed record ConnectionProfile
     {
         ConnectionProtocol.Vnc => 5900,
         ConnectionProtocol.Ssh => 22,
+        ConnectionProtocol.Web => 443,
         _ => 3389,
     };
+
+    /// <summary>Dirección de la página a través de <paramref name="host"/>, que con un túnel no es el equipo.</summary>
+    public string GetWebUrl(string host, int port) =>
+        (WebSecure ? "https://" : "http://") + (host.Contains(':') ? $"[{host}]" : host) + (port == (WebSecure ? 443 : 80) ? "" : $":{port}") + WebPath;
+
+    /// <summary>La conexión con el equipo, el puerto y la ruta de una dirección web; <c>null</c> si no es válida.</summary>
+    public ConnectionProfile? WithWebAddress(string address) =>
+        Uri.TryCreate(address.Trim(), UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" && uri.UserInfo.Length == 0 && uri.Host.Length > 0
+            ? this with
+            {
+                Host = uri.IdnHost, Port = uri.Port, WebSecure = uri.Scheme == "https",
+                WebPath = uri.PathAndQuery + uri.Fragment is var path && path == "/" ? "" : path,
+            }
+            : null;
 
     /// <summary>Devuelve el primer problema que impide guardar o importar la conexión, o <c>null</c>.</summary>
     public string? Validate()
@@ -118,6 +142,10 @@ public sealed record ConnectionProfile
             return "El usuario o las carpetas compartidas contienen caracteres no válidos.";
         if (Port is < 1 or > 65535)
             return "El puerto debe estar entre 1 y 65535.";
+        // La abre el navegador: la ruta de un fichero ajeno no debe poder cambiar de equipo ni de programa.
+        if (Protocol == ConnectionProtocol.Web && ((WebPath.Length > 0 && WebPath[0] is not ('/' or '?' or '#'))
+            || WebPath.Any(c => char.IsControl(c) || char.IsWhiteSpace(c) || c is '"' or '\\') || WithWebAddress(GetWebUrl(Host, Port)) is null))
+            return "La dirección web no es válida.";
         if (UsesGateway)
         {
             if (Uri.CheckHostName(GatewayHost) == UriHostNameType.Unknown)
@@ -152,6 +180,7 @@ public sealed record ConnectionProfile
         Protocol == other.Protocol
         && Port == other.Port
         && TunnelId == other.TunnelId
+        && (Protocol != ConnectionProtocol.Web || WebSecure == other.WebSecure)
         && HasSameGateway(other)
         && string.Equals(Host, other.Host, StringComparison.OrdinalIgnoreCase)
         && string.Equals(UserName, other.UserName, StringComparison.OrdinalIgnoreCase);

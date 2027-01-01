@@ -111,8 +111,9 @@ internal sealed class SshTunnel : IDisposable
 
     private async Task<Endpoint> ForwardAsync(SshClient client, ConnectionProfile next, CancellationToken cancellation)
     {
-        // Los clientes de RDP recuerdan el certificado por dirección: necesitan que sea siempre la misma.
-        var (host, port) = next.Protocol == ConnectionProtocol.Rdp ? LocalTunnelAddress.For(next) : ("127.0.0.1", 0);
+        // Los clientes de RDP recuerdan el certificado por dirección, y los navegadores, además, la sesión: necesitan que
+        // sea siempre la misma y distinta de las demás.
+        var (host, port) = next.Protocol is ConnectionProtocol.Rdp or ConnectionProtocol.Web ? LocalTunnelAddress.For(next) : ("127.0.0.1", 0);
         var deadline = DateTime.UtcNow + BindRetryTime;
         while (true)
         {

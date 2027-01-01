@@ -11,7 +11,7 @@ public sealed partial class MainWindow
 {
     private void InitializeCommands() => SetCommandsMenu(CommandsButton, () => Tabs.SelectedItem as SessionTab);
 
-    private void UpdateTabButtons() => CommandsButton.IsVisible = (Tabs.SelectedItem as SessionTab)?.AcceptsCommands == true;
+    private void UpdateTabButtons() => CommandsButton.IsVisible = ConsoleButton.IsVisible = (Tabs.SelectedItem as SessionTab)?.AcceptsCommands == true;
 
     /// <summary>Al pulsar el botón salen los comandos guardados, que se ejecutan en la consola de <paramref name="getTab"/>.</summary>
     private void SetCommandsMenu(Button button, Func<SessionTab?> getTab) => button.Click += (_, _) =>

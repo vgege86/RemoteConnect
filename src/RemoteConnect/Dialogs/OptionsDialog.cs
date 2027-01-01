@@ -29,6 +29,17 @@ internal sealed class OptionsDialog : Window
             IsEnabled = hasMasterPassword && available,
         };
         var checkHosts = new CheckBox { Content = "Mostrar qué equipos responden", IsChecked = settings.CheckHosts };
+        var logAccess = new CheckBox { Content = "Apuntar cuándo se entra en cada equipo y cuánto tiempo", IsChecked = settings.LogAccess };
+        var reconnect = new CheckBox { Content = "Reconectar solas las consolas que se corten", IsChecked = settings.ReconnectConsoles };
+        var editor = new TextBox { Text = settings.Editor, PlaceholderText = OperatingSystem.IsWindows() ? "Bloc de notas" : "El editor de texto del sistema" };
+        var chooseEditor = new Button { Content = "Elegir…", Margin = new Thickness(8, 0, 0, 0) };
+        chooseEditor.Click += async (_, _) =>
+        {
+            var picked = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Programa para editar" });
+            if (picked.Count > 0 && picked[0].TryGetLocalPath() is { } path)
+                editor.Text = path;
+        };
+        DockPanel.SetDock(chooseEditor, Dock.Right);
 
         var backUp = new CheckBox { Content = "Guardar una copia cifrada cada vez que cambie algo", IsChecked = backup is not null };
         var folder = new TextBox { Text = backup?.Folder, PlaceholderText = "Carpeta: otro disco, la red, OneDrive…" };
@@ -54,7 +65,7 @@ internal sealed class OptionsDialog : Window
             },
         };
         backUp.IsCheckedChanged += (_, _) => backupPanel.IsVisible = backUp.IsChecked == true;
-        var error = new TextBlock { Foreground = Brushes.IndianRed, TextWrapping = TextWrapping.Wrap, IsVisible = false };
+        var error = new TextBlock { Foreground = Brushes.IndianRed, TextWrapping = TextWrapping.Wrap, IsVisible = false, Margin = new Thickness(20, 8, 20, 0) };
 
         var master = new Button { Content = hasMasterPassword ? "Cambiar la contraseña maestra…" : "Poner contraseña maestra…" };
         master.Click += (_, _) => Accept(true);
@@ -63,9 +74,17 @@ internal sealed class OptionsDialog : Window
         var cancel = new Button { Content = "Cancelar", IsCancel = true };
         cancel.Click += (_, _) => Close(null);
 
-        Content = new StackPanel
+        var buttons = new StackPanel
         {
-            Margin = new Thickness(20),
+            Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(20, 12), HorizontalAlignment = HorizontalAlignment.Right,
+            Children = { accept, cancel },
+        };
+        DockPanel.SetDock(buttons, Dock.Bottom);
+        DockPanel.SetDock(error, Dock.Bottom);
+        MaxHeight = 820;
+        var options = new StackPanel
+        {
+            Margin = new Thickness(20, 20, 20, 0),
             Spacing = 8,
             Children =
             {
@@ -81,18 +100,18 @@ internal sealed class OptionsDialog : Window
                     : "Las sesiones abiertas no se cortan. Lo que estuvieras escribiendo en un diálogo se descarta."),
                 Heading("Lista de conexiones"),
                 checkHosts,
-                Note("RDP se comprueba en su puerto; SSH y VNC, con un ping. Lo que está tras un túnel o una puerta de enlace no se comprueba. F5 en la lista lo actualiza."),
+                Note("RDP y las web se comprueban en su puerto; SSH y VNC, con un ping. Lo que está tras un túnel o una puerta de enlace no se comprueba. F5 en la lista lo actualiza."),
+                logAccess,
+                Heading("SSH"),
+                reconnect,
+                new TextBlock { Text = "Editar los ficheros de los servidores con" },
+                new DockPanel { Children = { chooseEditor, editor } },
                 Heading("Copia de seguridad"),
                 backUp,
                 backupPanel,
-                error,
-                new StackPanel
-                {
-                    Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 12, 0, 0),
-                    HorizontalAlignment = HorizontalAlignment.Right, Children = { accept, cancel },
-                },
             },
         };
+        Content = new DockPanel { Children = { buttons, error, new ScrollViewer { Content = options } } };
         Opened += (_, _) => accept.Focus();
 
         void Accept(bool changeMasterPassword)
@@ -113,7 +132,11 @@ internal sealed class OptionsDialog : Window
             }
         }
 
-        AppSettings Read() => settings with { AutoLockMinutes = minutes[lockAfter.SelectedIndex], CheckHosts = checkHosts.IsChecked == true };
+        AppSettings Read() => settings with
+        {
+            AutoLockMinutes = minutes[lockAfter.SelectedIndex], CheckHosts = checkHosts.IsChecked == true,
+            LogAccess = logAccess.IsChecked == true, ReconnectConsoles = reconnect.IsChecked == true, Editor = editor.Text?.Trim().Trim('"') ?? "",
+        };
 
         static TextBlock Heading(string text) => new() { Text = text, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 6, 0, 0) };
 

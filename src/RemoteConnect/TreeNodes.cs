@@ -66,6 +66,8 @@ public sealed class ConnectionNode(ConnectionProfile connection, Category catego
     public string Detail => Group == Category.Id ? Protocol : $"{Category.Name} · {Protocol}";
 
     public bool IsSsh => Connection.Protocol == ConnectionProtocol.Ssh;
+    public bool IsWeb => Connection.Protocol == ConnectionProtocol.Web;
+    public string ConnectLabel => IsWeb ? "Abrir en el navegador" : "Conectar";
     public bool CanWake => Connection.MacAddress.Length > 0;
     public string FavoriteLabel => Connection.Favorite ? "Quitar de favoritos" : "Añadir a favoritos";
     public string? ToolTip => string.IsNullOrWhiteSpace(Connection.Description) ? null : Connection.Description;

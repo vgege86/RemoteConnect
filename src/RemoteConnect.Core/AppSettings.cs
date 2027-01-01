@@ -11,6 +11,20 @@ public sealed record AppSettings
     /// <summary>Mostrar en la lista qué equipos responden.</summary>
     public bool CheckHosts { get; init; } = true;
 
+    /// <summary>Apuntar cuándo se abre y se cierra cada sesión.</summary>
+    public bool LogAccess { get; init; } = true;
+
+    public double ConsoleFontSize { get; init; } = 14;
+
+    /// <summary>Nombre de los colores de la consola; uno desconocido vale como los iniciales.</summary>
+    public string ConsoleColors { get; init; } = "";
+
+    /// <summary>Volver a abrir las consolas SSH que se corten.</summary>
+    public bool ReconnectConsoles { get; init; } = true;
+
+    /// <summary>Programa con el que editar los ficheros de los servidores; vacío para el del sistema.</summary>
+    public string Editor { get; init; } = "";
+
     /// <summary>Si el fichero falta o está dañado, se usan las opciones iniciales.</summary>
     public static AppSettings Load(string path)
     {

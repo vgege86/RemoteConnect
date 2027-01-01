@@ -36,6 +36,9 @@ public sealed partial class MainWindow : Window
     private GridLength _sidebarWidth;
     private bool _closeConfirmed;
 
+    /// <summary>Ya se está cerrando todo, sin vuelta atrás.</summary>
+    private bool _closing;
+
     public MainWindow(ConnectionStore store, SecretVault vault, HostKeyStore hostKeys, RecentConnections recent, string settingsPath)
     {
         _store = store;
@@ -45,7 +48,14 @@ public sealed partial class MainWindow : Window
         _settings = AppSettings.Load(settingsPath);
         _services = new SessionServices(
             hostKeys, (title, label) => InputDialog.AskPasswordAsync(DialogOwner, title, label), GetPasswordAsync,
-            connection => [.. store.GetTunnelPath(connection).Select(store.Resolve)]);
+            connection => [.. store.GetTunnelPath(connection).Select(store.Resolve)])
+        {
+            Console = new ConsoleStyle(_settings.ConsoleFontSize, _settings.ConsoleColors),
+            ReconnectConsoles = () => _settings.ReconnectConsoles,
+            GetEditor = () => _settings.Editor,
+        };
+        _access = new AccessLog(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(settingsPath))!, "access.jsonl"));
+        _schedules = CreateScheduleRunner();
         _notesTimer = new DispatcherTimer(TimeSpan.FromSeconds(1.5), DispatcherPriority.Background, (_, _) => SaveNotes());
         _notesTimer.Stop();
         var doubleTap = Avalonia.Application.Current?.PlatformSettings?.GetDoubleTapTime(PointerType.Mouse) ?? TimeSpan.FromMilliseconds(500);
@@ -60,6 +70,9 @@ public sealed partial class MainWindow : Window
         InitializeStatus();
         InitializeLock();
         InitializeCommands();
+        InitializeConsole();
+        InitializeSplit();
+        InitializeSchedules();
         InitializeBackup();
     }
 
@@ -177,6 +190,8 @@ public sealed partial class MainWindow : Window
             return;
         DetailsName.Text = connection.Name;
         FilesButton.IsVisible = connection.Protocol == ConnectionProtocol.Ssh;
+        ConnectButton.Content = connection.Protocol == ConnectionProtocol.Web ? "Abrir en el navegador" : "Conectar";
+        CopyUserButton.IsVisible = CopyPasswordButton.IsVisible = connection.Protocol == ConnectionProtocol.Web;
         var tunnel = connection.TunnelId is { } id ? $"a través de «{_store.Find(id)?.Name ?? "?"}»"
             : connection.UsesGateway ? $"por la puerta de enlace «{connection.GatewayHost}»" : "";
         var account = connection.CredentialId is { } shared
@@ -373,7 +388,7 @@ public sealed partial class MainWindow : Window
         var category = Node<CategoryNode>(sender).Category;
         // Las claves SSH tienen su propia contraseña y la de VNC no suele ser la de la cuenta.
         List<ConnectionProfile> Affected() =>
-            [.. category.Connections.Where(c => c.Protocol != ConnectionProtocol.Vnc && c.PrivateKeyPath.Length == 0)];
+            [.. category.Connections.Where(c => c.Protocol is ConnectionProtocol.Rdp or ConnectionProtocol.Ssh && c.PrivateKeyPath.Length == 0)];
         if (Affected().Count == 0)
         {
             await MessageDialog.ShowAsync(this, $"«{category.Name}» no tiene conexiones RDP, ni SSH con contraseña.");
@@ -382,7 +397,7 @@ public sealed partial class MainWindow : Window
 
         var picked = await PickCredentialAsync(
             $"Elige la credencial para las conexiones RDP y SSH de «{category.Name}» ({Affected().Count}). Sustituirá al usuario y la "
-            + "contraseña que tengan ahora. Las VNC y las que usan clave privada no cambian.");
+            + "contraseña que tengan ahora. Las VNC, las web y las que usan clave privada no cambian.");
         if (picked is not null)
         {
             foreach (var connection in Affected())
@@ -613,7 +628,7 @@ public sealed partial class MainWindow : Window
 
     /// <param name="another">Abre otra pestaña aunque ya haya una.</param>
     /// <returns><c>false</c> si no se ha podido o el usuario ha cancelado.</returns>
-    private async Task<bool> OpenAsync(ConnectionProfile connection, bool files = false, bool another = false)
+    internal async Task<bool> OpenAsync(ConnectionProfile connection, bool files = false, bool another = false)
     {
         if (!another && AllSessions.FirstOrDefault(s => s.Connection.Id == connection.Id && s.ShowsFiles == files) is { } open)
         {
@@ -628,6 +643,8 @@ public sealed partial class MainWindow : Window
             return true;
         }
 
+        if (OpensInBrowser(connection))
+            return await OpenInBrowserAsync(connection);
         if (await PrepareAsync(connection) is not var (resolved, password, gateway))
             return false;
         var used = AllSessions.Where(s => s.Connection.Id == connection.Id && s.ShowsFiles == files).Select(s => s.Number).ToHashSet();
@@ -642,6 +659,7 @@ public sealed partial class MainWindow : Window
         };
 
         tab.PropertyChanged += (_, _) => UpdateTabButtons();
+        TrackAccess(tab);
         _recent.Add(connection.Id);
         RefreshTree();
         _sessions.Add(tab);
@@ -654,6 +672,14 @@ public sealed partial class MainWindow : Window
 
     private async Task StartAsync(SessionTab tab)
     {
+        // Al editarla puede haber dejado de necesitar una pestaña.
+        if (OpensInBrowser(Current(tab)))
+        {
+            Close(tab);
+            await OpenInBrowserAsync(Current(tab));
+            return;
+        }
+
         if (await PrepareAsync(Current(tab)) is var (resolved, password, gateway))
             tab.Start(resolved, password, gateway);
     }
@@ -661,16 +687,9 @@ public sealed partial class MainWindow : Window
     /// <summary>Usuario y contraseña con los que conectar; <c>null</c> si faltan o se cancela.</summary>
     private async Task<(ConnectionProfile Connection, string? Password, GatewayAccount? Gateway)?> PrepareAsync(ConnectionProfile connection)
     {
-        try
-        {
-            connection = _store.Resolve(connection);
-        }
-        catch (InvalidDataException ex)
-        {
-            await MessageDialog.ShowAsync(DialogOwner, ex.Message);
+        if (await ResolveAsync(connection) is not { } resolved)
             return null;
-        }
-
+        connection = resolved;
         var (accepted, password) = await GetPasswordAsync(connection);
         if (!accepted)
             return null;
@@ -697,31 +716,47 @@ public sealed partial class MainWindow : Window
     {
         if (connection.ProtectedPassword is { } stored && _vault.Unprotect(stored) is { } saved)
             return (true, saved);
-        // VNC y las claves SSH pueden no tener contraseña: la sesión la pide solo si hace falta.
-        if (connection.Protocol == ConnectionProtocol.Vnc || connection.PrivateKeyPath.Length > 0)
+        // VNC, las web y las claves SSH pueden no tener contraseña: la sesión la pide solo si hace falta.
+        if (connection.Protocol is ConnectionProtocol.Vnc or ConnectionProtocol.Web || connection.PrivateKeyPath.Length > 0)
             return (true, null);
         var password = await InputDialog.AskPasswordAsync(DialogOwner, connection.Name,
             connection.UserName.Length > 0 ? $"Contraseña de {connection.UserName}" : "Contraseña");
         return (password is not null, password);
     }
 
-    private void Close(SessionTab tab)
+    private async void Close(SessionTab tab)
     {
-        // Al cerrarse termina su sesión.
+        if (DescribeEdits([tab]) is { Length: > 0 } edits && !await MessageDialog.ConfirmAsync(DialogOwner, $"¿Cerrar «{tab.Title}»?\n\n{edits}", "Cerrar"))
+            return;
+        tab.Stop();
         _detached.Find(w => w.Tab == tab)?.Close();
         var index = _sessions.IndexOf(tab);
         if (index < 0)
             return;
-        tab.Stop();
         SessionArea.Children.Remove(tab.View);
         RemoveTab(index);
     }
 
+    private static string DescribeEdits(IEnumerable<SessionTab> tabs)
+    {
+        var tabsWithEdits = tabs.Where(t => t.EditedFiles.Count > 0).ToList();
+        if (tabsWithEdits.Count == 0)
+            return "";
+        var text = $"Estás editando {string.Join(", ", tabsWithEdits.SelectMany(t => t.EditedFiles))}. Lo que guardes después de cerrar ya no se subirá al servidor.";
+        var unsent = tabsWithEdits.SelectMany(t => t.UnsentEdits).ToList();
+        return unsent.Count == 0 ? text : $"{text}\n\nHay cambios sin subir, que se conservarán en este equipo:\n{string.Join('\n', unsent)}";
+    }
+
     private void RemoveTab(int index)
     {
+        var tab = _sessions[index];
         _sessions.RemoveAt(index);
-        if (Tabs.SelectedItem is null && _sessions.Count > 0)
-            Tabs.SelectedIndex = Math.Min(index, _sessions.Count - 1);
+        RemoveFromPanes(tab, index);
+        if (_sessions.Count == 0 && _panes.Count > 1)
+            Split(1, 1);
+        else
+            ArrangePanes();
+        Tabs.SelectedItem = _panes[_activePane];
         UpdateSessionArea();
     }
 
@@ -736,11 +771,11 @@ public sealed partial class MainWindow : Window
     private void OnTabSelected(object? sender, SelectionChangedEventArgs e)
     {
         var selected = Tabs.SelectedItem as SessionTab;
-        foreach (var session in _sessions)
-            session.View.IsVisible = session == selected;
+        if (selected is not null)
+            ShowInPane(selected);
         UpdateTabButtons();
         // Después de que el control nativo vuelva a ser visible.
-        Dispatcher.UIThread.Post(() => selected?.Focus(), DispatcherPriority.Background);
+        Dispatcher.UIThread.Post(() => FocusSession(selected), DispatcherPriority.Background);
     }
 
     private void OnTabPointerPressed(object? sender, PointerPressedEventArgs e)
@@ -781,15 +816,24 @@ public sealed partial class MainWindow : Window
         if (!_closeConfirmed && active > 0 && e.CloseReason != WindowCloseReason.OSShutdown)
         {
             e.Cancel = true;
-            if (!await MessageDialog.ConfirmAsync(this, $"Sesiones abiertas: {active}. ¿Desconectarlas y salir?", "Salir"))
+            if (!await MessageDialog.ConfirmAsync(this, $"Sesiones abiertas: {active}. ¿Desconectarlas y salir?\n\n{DescribeEdits(AllSessions)}".TrimEnd(), "Salir"))
                 return;
             _closeConfirmed = true;
             Close();
             return;
         }
 
+        if (!e.Cancel && SecretClipboard.IsPending && e.CloseReason != WindowCloseReason.OSShutdown)
+        {
+            e.Cancel = _closeConfirmed = true;
+            await SecretClipboard.ClearAsync();
+            Close();
+            return;
+        }
+
         if (!e.Cancel)
         {
+            _closing = true;
             foreach (var window in _detached.ToList())
                 window.Close();
             foreach (var session in _sessions)

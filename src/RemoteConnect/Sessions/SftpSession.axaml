@@ -17,10 +17,12 @@
           <Button Classes="flat" Content="Enviar carpeta…" Click="OnUploadFolder" />
           <Button Classes="flat" Content="Nueva carpeta…" Click="OnNewFolder" />
           <Button x:Name="DownloadButton" Classes="flat" Content="Descargar…" Click="OnDownload" />
+          <Button x:Name="EditButton" Classes="flat" Content="Editar" Click="OnEdit" ToolTip.Tip="Abrirlo en un editor de este equipo (F4); al guardar se sube solo" />
           <Button x:Name="RenameButton" Classes="flat" Content="Cambiar nombre…" Click="OnRename" />
           <Button x:Name="DeleteButton" Classes="flat" Content="Eliminar…" Click="OnDelete" />
         </WrapPanel>
       </StackPanel>
+      <TextBlock x:Name="Editing" DockPanel.Dock="Bottom" Classes="muted" Margin="4,4,4,0" IsVisible="False" />
       <DockPanel DockPanel.Dock="Bottom" Margin="4,8,4,0">
         <Button x:Name="CancelButton" DockPanel.Dock="Right" Content="Cancelar" Click="OnCancel" IsVisible="False" />
         <ProgressBar x:Name="Progress" DockPanel.Dock="Right" Width="200" Margin="12,0" Maximum="1" IsVisible="False" />

@@ -25,7 +25,11 @@ public static class CollectionFile
     public const string Extension = ".rconnect";
 
     private const string FormatName = "RemoteConnect.Collection";
-    private const int CurrentVersion = 4;
+    private const int CurrentVersion = 5;
+
+    /// <summary>La última que entiende todo menos las conexiones web.</summary>
+    private const int VersionWithoutWeb = 4;
+
     private const int NonceSize = 12;
     private const int TagSize = 16;
 
@@ -71,8 +75,11 @@ public static class CollectionFile
     /// <param name="password"><c>null</c> para dejarlo legible; entonces no debe llevar contraseñas.</param>
     public static byte[] Encode(ExportedCollection collection, string? password)
     {
+        // Así las versiones anteriores pueden seguir abriendo lo que entienden.
+        var version = collection.Categories.Exists(c => c.Connections.Exists(e => e.Connection.Protocol == ConnectionProtocol.Web))
+            ? CurrentVersion : VersionWithoutWeb;
         if (password is null)
-            return Serialize(new Envelope(FormatName, CurrentVersion, collection.Categories, collection.Credentials, collection.Commands));
+            return Serialize(new Envelope(FormatName, version, collection.Categories, collection.Credentials, collection.Commands));
 
         var plain = Serialize(collection);
         var salt = RandomNumberGenerator.GetBytes(PasswordKey.SaltSize);
@@ -83,7 +90,7 @@ public static class CollectionFile
             aes.Encrypt(nonce, plain, data, tag);
         CryptographicOperations.ZeroMemory(plain);
 
-        return Serialize(new Envelope(FormatName, CurrentVersion, Encrypted: new Encrypted(PasswordKey.Iterations, salt, nonce, tag, data)));
+        return Serialize(new Envelope(FormatName, version, Encrypted: new Encrypted(PasswordKey.Iterations, salt, nonce, tag, data)));
     }
 
     public static bool IsEncrypted(byte[] content) => ReadEnvelope(content).Encrypted is not null;

@@ -5,7 +5,7 @@ namespace RemoteConnect.Core;
 /// <summary>Colección de conexiones guardada en un fichero JSON.</summary>
 public sealed class ConnectionStore
 {
-    private const int CurrentVersion = 5;
+    private const int CurrentVersion = 6;
 
     private readonly string _path;
 
@@ -23,6 +23,9 @@ public sealed class ConnectionStore
 
     /// <summary>Comandos para las consolas SSH.</summary>
     public List<SavedCommand> Commands { get; private init; } = [];
+
+    /// <summary>Comandos que se lanzan cada cierto tiempo.</summary>
+    public List<ScheduledCommand> Schedules { get; private init; } = [];
 
     /// <summary>Copia de seguridad automática, si está activada.</summary>
     public BackupSettings? Backup { get; set; }
@@ -54,14 +57,15 @@ public sealed class ConnectionStore
 
         // El deserializador garantiza las propiedades no nulas, pero no los elementos de las listas.
         if (file is null || file.Categories.Exists(c => c is null || c.Connections.Exists(e => e is null))
-            || file.Credentials?.Exists(c => c is null) == true || file.Commands?.Exists(c => c is null) == true)
+            || file.Credentials?.Exists(c => c is null) == true || file.Commands?.Exists(c => c is null) == true
+            || file.Schedules?.Exists(s => s is null) == true)
             throw new InvalidDataException("El fichero de conexiones está dañado.");
         if (file.Version > CurrentVersion)
             throw new InvalidDataException("El fichero de conexiones es de una versión más reciente de RemoteConnect.");
 
         return new ConnectionStore(path, file.Categories, file.Credentials ?? [])
         {
-            Master = file.Master, Commands = file.Commands ?? [], Backup = file.Backup,
+            Master = file.Master, Commands = file.Commands ?? [], Backup = file.Backup, Schedules = file.Schedules ?? [],
         };
     }
 
@@ -77,7 +81,7 @@ public sealed class ConnectionStore
             options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
         using (var stream = new FileStream(temp, options))
         {
-            JsonSerializer.Serialize(stream, new StoreFile(CurrentVersion, Categories, Credentials, Master, Commands, Backup), JsonDefaults.Options);
+            JsonSerializer.Serialize(stream, new StoreFile(CurrentVersion, Categories, Credentials, Master, Commands, Backup, Schedules), JsonDefaults.Options);
             stream.Flush(flushToDisk: true);
         }
 
@@ -161,7 +165,7 @@ public sealed class ConnectionStore
     public Guid? GetCommonCredential(string categoryName)
     {
         var used = FindCategory(categoryName)?.Connections
-            .Where(c => c.Protocol != ConnectionProtocol.Vnc).Select(c => c.CredentialId).Distinct().ToList();
+            .Where(c => c.Protocol is ConnectionProtocol.Rdp or ConnectionProtocol.Ssh).Select(c => c.CredentialId).Distinct().ToList();
         return used is [{ } id] && Credentials.Exists(c => c.Id == id) ? id : null;
     }
 
@@ -207,5 +211,6 @@ public sealed class ConnectionStore
 
     private sealed record StoreFile(
         int Version, List<Category> Categories, List<Credential>? Credentials = null, MasterKey? Master = null,
-        List<SavedCommand>? Commands = null, BackupSettings? Backup = null);
+        List<SavedCommand>? Commands = null, BackupSettings? Backup = null,
+        List<ScheduledCommand>? Schedules = null);
 }

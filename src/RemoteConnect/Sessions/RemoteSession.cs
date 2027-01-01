@@ -6,7 +6,8 @@ namespace RemoteConnect.Sessions;
 /// <param name="Message">Qué ha pasado, o <c>null</c> si la sesión terminó con normalidad.</param>
 /// <param name="Remedy">Lo que puede hacer el usuario para que el siguiente intento funcione.</param>
 /// <param name="Unreachable">No se ha llegado a hablar con el equipo; con un túnel, la causa puede estar en él.</param>
-public sealed record SessionEnd(string? Message, SessionRemedy? Remedy = null, bool Unreachable = false);
+/// <param name="Transient">Es un fallo de la red, que puede arreglarse solo.</param>
+public sealed record SessionEnd(string? Message, SessionRemedy? Remedy = null, bool Unreachable = false, bool Transient = false);
 
 /// <summary>La sesión no ha llegado a empezar.</summary>
 public sealed class SessionException(SessionEnd end) : Exception(end.Message)
@@ -35,13 +36,23 @@ public interface IRemoteSession
     /// que se destruya.
     /// </summary>
     void Disconnect();
+
+    /// <summary>
+    /// El usuario ha pulsado en la ventana nativa de la sesión, que tiene el teclado sin que Avalonia lo sepa. En Linux no
+    /// pasa: mientras la sesión no es la activa, los clics llegan a Avalonia.
+    /// </summary>
+    bool HasNativeFocus => false;
+
+    /// <summary>El ratón está encima de su ventana nativa.</summary>
+    bool HasNativePointer => false;
 }
 
 internal static class SessionFocus
 {
-    /// <summary>Una sesión en otra pestaña, o con un diálogo abierto (una contraseña, por ejemplo), no debe quitar el teclado.</summary>
+    /// <summary>Una sesión en otra pestaña o en otra parte de la pantalla dividida, o con un diálogo abierto (una contraseña, por ejemplo), no debe quitar el teclado.</summary>
     public static bool CanTakeFocus(this Control session) =>
-        session.IsEffectivelyVisible && TopLevel.GetTopLevel(session) is Window { OwnedWindows.Count: 0 };
+        session.IsEffectivelyVisible && session.FindAncestorOfType<SessionView>() is null or { IsActive: true }
+        && TopLevel.GetTopLevel(session) is Window { OwnedWindows.Count: 0 };
 }
 
 /// <summary>
@@ -61,6 +72,10 @@ public abstract class RdpSession : NativeControlHost, IRemoteSession
     public abstract void FocusRemote();
 
     public abstract void Disconnect();
+
+    public virtual bool HasNativeFocus => false;
+
+    public virtual bool HasNativePointer => false;
 
     /// <summary>
     /// Píxeles que ocupará al mostrarse. Un control oculto no tiene tamaño: se usa el del contenedor de las pestañas.

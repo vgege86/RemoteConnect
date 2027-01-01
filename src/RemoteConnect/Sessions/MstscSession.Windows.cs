@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Avalonia.Platform;
 using Avalonia.Threading;
 using RemoteConnect.Core;
@@ -11,7 +12,7 @@ using RoyalApps.Community.Rdp.WinForms.Controls.Events;
 namespace RemoteConnect.Sessions;
 
 /// <summary>Sesión con el control ActiveX de Escritorio remoto de Windows, el mismo que usa <c>mstsc.exe</c>.</summary>
-internal sealed class MstscSession : RdpSession
+internal sealed partial class MstscSession : RdpSession
 {
     /// <summary>Uno por segundo: el primer inicio de sesión de un usuario puede tardar bastante.</summary>
     private const int MaxResizeAttempts = 30;
@@ -33,6 +34,19 @@ internal sealed class MstscSession : RdpSession
     }
 
     public override void FocusRemote() => _control?.FocusRdpClient();
+
+    public override bool HasNativeFocus => _control is { IsHandleCreated: true } control
+        && GetFocus() is var focused && (focused == control.Handle || IsChild(control.Handle, focused));
+
+    public override bool HasNativePointer => _control is { IsHandleCreated: true, Visible: true } control
+        && control.RectangleToScreen(control.ClientRectangle).Contains(System.Windows.Forms.Cursor.Position);
+
+    [LibraryImport("user32.dll")]
+    private static partial nint GetFocus();
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool IsChild(nint parent, nint window);
 
     protected override IPlatformHandle CreateNativeControlCore(IPlatformHandle parent)
     {

@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -33,6 +35,48 @@ internal static partial class LocalSystem
         var info = new LastInputInfo { Size = (uint)Marshal.SizeOf<LastInputInfo>() };
         // Los dos contadores dan la vuelta cada 49 días; la resta sin signo lo tiene en cuenta.
         return GetLastInputInfo(ref info) ? TimeSpan.FromMilliseconds(unchecked((uint)Environment.TickCount - info.Time)) : null;
+    }
+
+    /// <param name="editor">Programa; vacío para el Bloc de notas.</param>
+    /// <exception cref="IOException">No se ha podido abrir.</exception>
+    public static void OpenInEditor(string editor, string path)
+    {
+        // Nunca con el programa asociado al nombre: viene de un servidor y podría ser un ejecutable.
+        var program = editor.Length > 0 ? editor : "notepad.exe";
+        try
+        {
+            using var process = Process.Start(new ProcessStartInfo(program, [path]));
+        }
+        catch (Win32Exception ex)
+        {
+            throw new IOException($"No se ha podido abrir el editor «{program}»: {ex.Message}", ex);
+        }
+    }
+
+    /// <summary>Hace parpadear el botón de la barra de tareas hasta que se vuelva a la ventana.</summary>
+    public static void Notify(Window window, string title, string message)
+    {
+        if (window.IsActive || window.TryGetPlatformHandle() is not { } handle)
+            return;
+        var info = new FlashInfo { Size = (uint)Marshal.SizeOf<FlashInfo>(), Window = handle.Handle, Flags = FlashTray | FlashUntilActive, Count = uint.MaxValue };
+        _ = FlashWindowEx(ref info);
+        System.Media.SystemSounds.Exclamation.Play();
+    }
+
+    private const uint FlashTray = 2;
+    private const uint FlashUntilActive = 12;
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool FlashWindowEx(ref FlashInfo info);
+
+    private struct FlashInfo
+    {
+        public uint Size;
+        public nint Window;
+        public uint Flags;
+        public uint Count;
+        public uint Timeout;
     }
 
     public static ForeignCollection ReadPuttySessions()

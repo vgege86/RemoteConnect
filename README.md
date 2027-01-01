@@ -1,6 +1,6 @@
 # RemoteConnect
 
-Gestor de conexiones de Escritorio remoto (RDP), VNC y consola SSH para Windows y Linux, en .NET 10.
+Gestor de conexiones de Escritorio remoto (RDP), VNC, consola SSH y páginas de administración para Windows y Linux, en .NET 10.
 
 - Conexiones con descripción y notas, agrupadas por categorías o clientes, y buscador.
 - Favoritos y recientes, abrir de una vez todas las conexiones de un cliente y varias consolas del mismo servidor.
@@ -8,16 +8,19 @@ Gestor de conexiones de Escritorio remoto (RDP), VNC y consola SSH para Windows 
 - Contraseñas guardadas y cifradas: no se piden en cada conexión.
 - Credenciales compartidas: una cuenta para todas las máquinas de un cliente, que se cambia una sola vez.
 - Contraseña maestra opcional, con bloqueo automático si no se usa el equipo.
-- Sesiones en pestañas, dentro de la propia ventana, y pantalla completa.
+- Sesiones en pestañas, dentro de la propia ventana, pantalla completa y pantalla dividida, con dos o cuatro a la vez.
 - Resolución adaptativa: el escritorio remoto sigue el tamaño de la ventana.
 - RDP: portapapeles, impresoras y unidades o carpetas locales compartidas.
 - VNC: portapapeles de texto y modo «solo ver».
 - Túneles SSH para llegar a equipos de otra red sin abrir puertos.
 - SSH: contraseña, clave privada o código de verificación, y comprobación de la identidad del servidor.
-- Ficheros de los servidores SSH (SFTP): enviar, descargar, renombrar y eliminar, también carpetas enteras.
+- Consola con búsqueda, grabación en un fichero, letra y colores a elegir, y reconexión automática.
+- Ficheros de los servidores SSH (SFTP): enviar, descargar, renombrar, eliminar y editar, también carpetas enteras.
+- Páginas web de routers, NAS y otros equipos, también por un túnel SSH.
 - Importar y exportar una conexión, una categoría o todo, e importar de Escritorio remoto (`.rdp`), mRemoteNG y PuTTY.
 - La lista muestra qué equipos responden.
-- Comandos SSH guardados, para una consola o para varios servidores a la vez.
+- Comandos SSH guardados, para una consola o para varios servidores a la vez, y programados, con aviso si fallan.
+- Registro de accesos por cliente, que se puede abrir en Excel.
 - RDP a través de una puerta de enlace de Escritorio remoto (RD Gateway).
 - Sesiones en su propia ventana, para usar varias pantallas.
 - Copia de seguridad automática y cifrada.
@@ -100,7 +103,7 @@ dotnet test tests/RemoteConnect.Core.Tests
 
 En `%APPDATA%\RemoteConnect` (Windows) o `~/.config/RemoteConnect` (Linux), salvo en [modo portable](#modo-portable). `connections.json` contiene las conexiones
 y `connections.json.bak` la versión anterior; `known_hosts.json`, los servidores SSH en los que confías, y
-`recent.json`, las últimas conexiones abiertas, y `settings.json`, las opciones.
+`recent.json`, las últimas conexiones abiertas; `access.jsonl`, el registro de accesos, y `settings.json`, las opciones.
 
 - **Windows:** las contraseñas se cifran con DPAPI, ligadas a tu cuenta de usuario.
 - **Linux:** se cifran con AES-256 y una clave guardada en el fichero `key`, que solo puede leer tu usuario. Quien consiga
@@ -126,13 +129,13 @@ Con contraseña van cifradas por completo e incluyen las credenciales.
 | Programa | Fichero | Qué se importa |
 |---|---|---|
 | Escritorio remoto | `.rdp`, uno o varios | Equipo, puerto, usuario, puerta de enlace, portapapeles, impresoras y unidades |
-| mRemoteNG | `confCons.xml`, en `%APPDATA%\mRemoteNG` | RDP, VNC y SSH con sus carpetas, valores heredados, puertas de enlace y contraseñas (versión 1.75 o posterior) |
+| mRemoteNG | `confCons.xml`, en `%APPDATA%\mRemoteNG` | RDP, VNC, SSH y web con sus carpetas, valores heredados, puertas de enlace y contraseñas (versión 1.75 o posterior) |
 | PuTTY | Las sesiones de este equipo, o un `.reg` exportado del Registro | Sesiones SSH y su clave privada |
 
 ## Qué equipos responden
 
 El punto de cada conexión es verde si el equipo responde y gris si no; sin punto, no se sabe. Se comprueba al abrir, cada tres
-minutos y con F5 en la lista. RDP se comprueba en su puerto. SSH y VNC, solo con un ping, porque abrir su puerto sin
+minutos y con F5 en la lista. RDP y las web se comprueban en su puerto. SSH y VNC, solo con un ping, porque abrir su puerto sin
 identificarse puede contar como intento fallido y acabar en un bloqueo; si el ping no llega, no se muestra nada. Lo que
 está tras un túnel o una puerta de enlace no se comprueba. Se puede quitar en «Opciones…».
 
@@ -154,12 +157,38 @@ la contraseña también coincida.
 Ctrl+Mayús+C copia y Ctrl+Mayús+V pega. El botón derecho copia la selección o, si no la hay, pega. La primera vez se
 muestra la huella del servidor para confirmarla; si después cambia, la conexión se detiene y avisa.
 
+El botón «Consola» reúne lo demás:
+
+- **Buscar** (Ctrl+Mayús+F) empieza por lo último; Intro va hacia atrás, y Mayús+Intro, hacia delante.
+- **Guardar el texto** escribe en un fichero lo que conserva la consola, y **Grabar** añade lo que salga desde ese momento,
+  sin colores y sin lo que dibujan los programas a pantalla completa. Ojo: incluye lo que muestren los comandos, también si
+  son datos delicados.
+- **Letra** (Ctrl y +, Ctrl y -, Ctrl y 0, o Ctrl y la rueda) y **colores** valen para todas las consolas.
+
+Si se corta la red, la consola conserva su texto y se vuelve a conectar sola durante unos diez minutos; los programas que
+estuvieran en marcha en ella se pierden, salvo que uses `tmux` o `screen`. No lo hace si hubo que escribir una contraseña o un
+código, ni si el servidor cierra la sesión. Se puede quitar en «Opciones…».
+
+## Conexiones web
+
+Con el tipo «Página web» se guarda la dirección completa (`https://192.168.1.1`, con su puerto y su ruta si hacen falta), y al
+conectar se abre en tu navegador. El usuario y la contraseña no se escriben solos: se copian con los botones de la ficha o del
+menú. La contraseña se borra del portapapeles a los 30 segundos, y se pide a los historiales de Windows y de KDE que no la
+guarden.
+
+Si pasa por un túnel SSH, se abre una pestaña que mantiene el túnel, y el navegador usa una dirección `127.x.x.x`: puede avisar
+de que el certificado no coincide, y algunas páginas que redirigen a su propio nombre no funcionan así.
+
 ## Ficheros por SFTP
 
 En una conexión SSH, el botón «Ficheros» abre un explorador de los ficheros del servidor, con la misma cuenta y el mismo
 túnel. Se envían y descargan ficheros y carpetas, también arrastrándolos a la lista; antes de reemplazar algo, pregunta.
 Al enviar sobre un fichero que ya existe se conservan su dueño y sus permisos, pero si la copia se corta queda incompleto.
 Los enlaces a carpetas que haya dentro de otra no se copian, y al eliminar un enlace no se toca el original.
+
+«Editar» (F4) abre un fichero de hasta 20 MB en un editor de texto de este equipo y lo sube cada vez que lo guardas, mientras la
+pestaña siga abierta. Si entretanto ha cambiado en el servidor, pregunta antes de reemplazarlo. La copia está en una carpeta
+temporal; si algo no se ha podido subir, se conserva y se dice dónde. El editor se elige en «Opciones…».
 
 ## Túneles SSH
 
@@ -184,6 +213,31 @@ conexión: se marcan los servidores y se ve lo que responde cada uno. Ahí los c
 
 Los comandos se guardan sin cifrar y se incluyen en «Exportar todo…» y en la copia de seguridad.
 
+### Comandos programados
+
+En «Herramientas» → «Comandos programados…» se crean comandos que se lanzan cada cierto tiempo en los servidores marcados,
+mientras RemoteConnect esté abierto, también si está bloqueado. Si uno termina con un código distinto de 0, sale «Fallos» en la
+barra y un aviso del sistema, una sola vez hasta que se arregle. Hay ejemplos: disco casi lleno, servicio parado, copia antigua
+y reinicio pendiente.
+
+- Solo usan contraseñas guardadas, y la identidad del servidor tiene que estar confirmada.
+- Un corte de red se comprueba otra vez al minuto antes de avisar.
+- Si el servidor rechaza la cuenta, se dejan de lanzar en él hasta «Comprobar ahora», para no bloquearla.
+- No se incluyen al exportar ni en la copia de seguridad.
+
+## Registro de accesos
+
+«Herramientas» → «Registro de accesos…» muestra cuándo se ha abierto cada sesión y cuánto ha durado, por cliente y por periodo,
+con totales en los que las sesiones simultáneas cuentan una vez. «Exportar a Excel…» guarda lo que se ve en un fichero CSV. De
+las páginas web sin túnel solo se sabe cuándo se abrieron, y «sin final» es una sesión que estaba abierta cuando la aplicación
+se cerró de golpe. Se guarda sin cifrar y solo en este equipo; se puede quitar en «Opciones…».
+
+## Pantalla dividida
+
+«Dividir» muestra dos o cuatro sesiones a la vez. Se trabaja en la que tiene el título resaltado, y se cambia pulsando en otra
+o en su pestaña; una pestaña que no esté a la vista ocupa el sitio de la resaltada. Los bordes entre ellas se pueden arrastrar.
+En Linux, el primer clic en un escritorio remoto solo lo elige.
+
 ## Sesiones en otra ventana
 
 «Sacar a otra ventana» lleva la pestaña a una ventana propia, sin cortar la sesión y en otra pantalla si la hay. «Volver a
@@ -194,7 +248,7 @@ la ventana principal» la devuelve; cerrar esa ventana cierra la sesión. El blo
 En «Opciones…» se elige una carpeta (otro disco, la red, una que se sincronice) y una contraseña. Tras cada cambio se guarda
 en ella un fichero cifrado con las conexiones, las credenciales que usan y los comandos. Se conservan las 10 últimas copias y una por
 día de los 30 últimos días con cambios. Si no se puede guardar, aparece «Sin copia de seguridad» en la barra y se vuelve a
-intentar. Las opciones, la contraseña maestra y los servidores SSH confirmados no se incluyen.
+intentar. Las opciones, los comandos programados, el registro de accesos, la contraseña maestra y los servidores SSH confirmados no se incluyen.
 
 Para recuperarla, «Importar…» → «De un fichero…» con la contraseña de la copia. La contraseña queda guardada en este equipo
 como las demás, pero apúntala en otro sitio: si pierdes el equipo, sin ella la copia no sirve.

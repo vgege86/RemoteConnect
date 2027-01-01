@@ -31,7 +31,8 @@ internal sealed class SessionWindow : Window
         state.Bind(Shape.FillProperty, new ReflectionBinding(nameof(SessionTab.StateBrush)));
         var title = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
         title.Bind(TextBlock.TextProperty, new ReflectionBinding(nameof(SessionTab.Title)));
-        CommandsButton.Bind(IsVisibleProperty, new ReflectionBinding(nameof(SessionTab.AcceptsCommands)));
+        foreach (var button in new[] { CommandsButton, ConsoleButton })
+            button.Bind(IsVisibleProperty, new ReflectionBinding(nameof(SessionTab.AcceptsCommands)));
 
         var back = Flat("Volver a la ventana principal");
         back.Click += (_, _) => ReturnRequested?.Invoke();
@@ -46,7 +47,7 @@ internal sealed class SessionWindow : Window
             Avalonia.Threading.DispatcherTimer.RunOnce(tab.Focus, TimeSpan.FromMilliseconds(400));
         };
 
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Children = { CommandsButton, back, fullScreen } };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Children = { CommandsButton, ConsoleButton, back, fullScreen } };
         DockPanel.SetDock(buttons, Dock.Right);
         // La barra se queda también en pantalla completa: nada se puede dibujar encima de la sesión remota.
         var bar = new DockPanel
@@ -80,6 +81,8 @@ internal sealed class SessionWindow : Window
     public Panel Host { get; } = new();
 
     public Button CommandsButton { get; } = Flat("Comandos");
+
+    public Button ConsoleButton { get; } = Flat("Consola");
 
     public bool IsLocked
     {
