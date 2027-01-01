@@ -10,7 +10,7 @@ public static class FreeRdp
     /// </summary>
     /// <param name="scale">Escala de la pantalla local, en porcentaje.</param>
     public static IReadOnlyList<string> BuildArguments(
-        ConnectionProfile connection, string password, nint parentWindow, int width, int height, int scale)
+        ConnectionProfile connection, string password, GatewayAccount? gateway, nint parentWindow, int width, int height, int scale)
     {
         if (connection.Validate() is { } problem)
             throw new ArgumentException(problem, nameof(connection));
@@ -31,6 +31,9 @@ public static class FreeRdp
             "/log-level:ERROR",
         };
 
+        if (gateway is not null)
+            arguments.Add(BuildGateway(connection, gateway));
+
         if (connection.ResolutionMode == ResolutionMode.Adaptive)
         {
             arguments.AddRange([$"/w:{width}", $"/h:{height}", "+dynamic-resolution"]);
@@ -50,6 +53,24 @@ public static class FreeRdp
             arguments.Add($"/drive:{ShareName(folder, names)},{folder}");
 
         return arguments;
+    }
+
+    private static string BuildGateway(ConnectionProfile connection, GatewayAccount account)
+    {
+        var host = connection.GatewayHost.Contains(':') ? $"[{connection.GatewayHost}]" : connection.GatewayHost;
+        return $"/gateway:g:{host}:{connection.GatewayPort},{Value("u", account.UserName)},usage-method:direct,{Value("p", account.Password)}";
+
+        // FreeRDP separa por comas y no tiene forma de escribir una comilla.
+        static string Value(string name, string value)
+        {
+            if (value.Any(c => c is '"' or '\'' || char.IsControl(c)) || (value.Contains(',') && value.EndsWith('\\')))
+            {
+                throw new ArgumentException(
+                    "FreeRDP no admite comillas en el usuario ni en la contraseña de la puerta de enlace. Hay que cambiarlos para usarla desde Linux.");
+            }
+
+            return value.Contains(',') ? $"\"{name}:{value}\"" : $"{name}:{value}";
+        }
     }
 
     /// <summary>Mensaje para el usuario, o <c>null</c> si la sesión terminó con normalidad.</summary>

@@ -7,7 +7,7 @@ Gestor de conexiones de Escritorio remoto (RDP), VNC y consola SSH para Windows 
 - Encender equipos por red (Wake-on-LAN).
 - Contraseñas guardadas y cifradas: no se piden en cada conexión.
 - Credenciales compartidas: una cuenta para todas las máquinas de un cliente, que se cambia una sola vez.
-- Contraseña maestra opcional, que se pide al abrir la aplicación.
+- Contraseña maestra opcional, con bloqueo automático si no se usa el equipo.
 - Sesiones en pestañas, dentro de la propia ventana, y pantalla completa.
 - Resolución adaptativa: el escritorio remoto sigue el tamaño de la ventana.
 - RDP: portapapeles, impresoras y unidades o carpetas locales compartidas.
@@ -15,7 +15,12 @@ Gestor de conexiones de Escritorio remoto (RDP), VNC y consola SSH para Windows 
 - Túneles SSH para llegar a equipos de otra red sin abrir puertos.
 - SSH: contraseña, clave privada o código de verificación, y comprobación de la identidad del servidor.
 - Ficheros de los servidores SSH (SFTP): enviar, descargar, renombrar y eliminar, también carpetas enteras.
-- Importar y exportar una conexión, una categoría o todo.
+- Importar y exportar una conexión, una categoría o todo, e importar de Escritorio remoto (`.rdp`), mRemoteNG y PuTTY.
+- La lista muestra qué equipos responden.
+- Comandos SSH guardados, para una consola o para varios servidores a la vez.
+- RDP a través de una puerta de enlace de Escritorio remoto (RD Gateway).
+- Sesiones en su propia ventana, para usar varias pantallas.
+- Copia de seguridad automática y cifrada.
 
 ## Instalar
 
@@ -95,7 +100,7 @@ dotnet test tests/RemoteConnect.Core.Tests
 
 En `%APPDATA%\RemoteConnect` (Windows) o `~/.config/RemoteConnect` (Linux), salvo en [modo portable](#modo-portable). `connections.json` contiene las conexiones
 y `connections.json.bak` la versión anterior; `known_hosts.json`, los servidores SSH en los que confías, y
-`recent.json`, las últimas conexiones abiertas.
+`recent.json`, las últimas conexiones abiertas, y `settings.json`, las opciones.
 
 - **Windows:** las contraseñas se cifran con DPAPI, ligadas a tu cuenta de usuario.
 - **Linux:** se cifran con AES-256 y una clave guardada en el fichero `key`, que solo puede leer tu usuario. Quien consiga
@@ -107,8 +112,29 @@ pueden leer ni con los ficheros. Se pide al abrir la aplicación. Si se olvida n
 contraseñas guardadas, y se conservan las conexiones. Los nombres, equipos y usuarios de `connections.json` siguen siendo
 legibles.
 
+Con contraseña maestra, la aplicación se bloquea a los 15 minutos sin usar el equipo, o con el botón «Bloquear»; el tiempo se
+cambia en «Opciones…». Las sesiones abiertas siguen conectadas. El bloqueo protege de quien pase por delante de la pantalla,
+no de un programa que pueda leer la memoria del equipo.
+
 Las colecciones exportadas (`.rconnect`) sin contraseña no incluyen credenciales, pero sí equipos y usuarios legibles.
 Con contraseña van cifradas por completo e incluyen las credenciales.
+
+## Importar de otros programas
+
+«Importar…» → «De un fichero…» reconoce el formato. Las contraseñas solo se pueden traer de mRemoteNG.
+
+| Programa | Fichero | Qué se importa |
+|---|---|---|
+| Escritorio remoto | `.rdp`, uno o varios | Equipo, puerto, usuario, puerta de enlace, portapapeles, impresoras y unidades |
+| mRemoteNG | `confCons.xml`, en `%APPDATA%\mRemoteNG` | RDP, VNC y SSH con sus carpetas, valores heredados, puertas de enlace y contraseñas (versión 1.75 o posterior) |
+| PuTTY | Las sesiones de este equipo, o un `.reg` exportado del Registro | Sesiones SSH y su clave privada |
+
+## Qué equipos responden
+
+El punto de cada conexión es verde si el equipo responde y gris si no; sin punto, no se sabe. Se comprueba al abrir, cada tres
+minutos y con F5 en la lista. RDP se comprueba en su puerto. SSH y VNC, solo con un ping, porque abrir su puerto sin
+identificarse puede contar como intento fallido y acabar en un bloqueo; si el ping no llega, no se muestra nada. Lo que
+está tras un túnel o una puerta de enlace no se comprueba. Se puede quitar en «Opciones…».
 
 ## Notas
 
@@ -142,7 +168,41 @@ accesible desde ese servidor, y el tráfico va cifrado hasta él. Se pueden enca
 los resuelve el servidor SSH, así que `localhost` es el propio servidor. El túnel escucha en una dirección `127.x.x.x`
 mientras dura la sesión; otros usuarios con sesión en tu mismo equipo podrían usarlo.
 
+## Puerta de enlace de Escritorio remoto
+
+En una conexión RDP se puede indicar la puerta de enlace (RD Gateway) del cliente, con la misma cuenta del equipo o con una
+credencial compartida. El tráfico va por HTTPS hasta la puerta, y el nombre del equipo lo resuelve ella. Una conexión usa
+una puerta de enlace o un túnel SSH, no los dos.
+
+## Comandos SSH
+
+El botón «Comandos» de una consola muestra los comandos guardados; al elegir uno se ejecuta en ella sin preguntar. Para
+varios servidores a la vez, «Ejecutar un comando (SSH)…» en el menú de una categoría, o «Ejecutar un comando…» en el de una
+conexión: se marcan los servidores y se ve lo que responde cada uno. Ahí los comandos no pueden preguntar nada, así que
+`sudo` solo sirve si no pide contraseña, y hay que haber confirmado antes la identidad del servidor abriendo su consola.
+«Detener» corta la conexión, pero algunos programas pueden seguir en marcha en el servidor.
+
+Los comandos se guardan sin cifrar y se incluyen en «Exportar todo…» y en la copia de seguridad.
+
+## Sesiones en otra ventana
+
+«Sacar a otra ventana» lleva la pestaña a una ventana propia, sin cortar la sesión y en otra pantalla si la hay. «Volver a
+la ventana principal» la devuelve; cerrar esa ventana cierra la sesión. El bloqueo también las tapa.
+
+## Copia de seguridad
+
+En «Opciones…» se elige una carpeta (otro disco, la red, una que se sincronice) y una contraseña. Tras cada cambio se guarda
+en ella un fichero cifrado con las conexiones, las credenciales que usan y los comandos. Se conservan las 10 últimas copias y una por
+día de los 30 últimos días con cambios. Si no se puede guardar, aparece «Sin copia de seguridad» en la barra y se vuelve a
+intentar. Las opciones, la contraseña maestra y los servidores SSH confirmados no se incluyen.
+
+Para recuperarla, «Importar…» → «De un fichero…» con la contraseña de la copia. La contraseña queda guardada en este equipo
+como las demás, pero apúntala en otro sitio: si pierdes el equipo, sin ella la copia no sirve.
+
 ## Limitaciones conocidas
+
+- Puerta de enlace en Linux: FreeRDP no admite comillas en el usuario ni en la contraseña de la puerta. No se
+  admiten las puertas que piden un segundo factor en una página web.
 
 - Wake-on-LAN: la señal solo llega a los equipos de tu propia red, no a los que están tras un túnel, y el equipo tiene que
   tenerlo activado en la BIOS y en la tarjeta de red.

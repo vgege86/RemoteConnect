@@ -1,7 +1,5 @@
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Layout;
-using Avalonia.Media;
 using RemoteConnect.Core;
 using RemoteConnect.Dialogs;
 
@@ -21,52 +19,14 @@ internal sealed class UnlockWindow : Window
         SizeToContent = SizeToContent.Height;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
-        var password = new TextBox { PasswordChar = '●' };
-        var error = new TextBlock { Text = "La contraseña no es correcta.", Foreground = Brushes.IndianRed, IsVisible = false };
-        var open = new Button { Content = "Abrir", IsDefault = true };
-        open.Click += (_, _) =>
-        {
-            if (vault.Unlock(password.Text ?? ""))
-            {
-                Unlocked?.Invoke();
-                return;
-            }
-
-            error.IsVisible = true;
-            password.SelectAll();
-            password.Focus();
-        };
-        var exit = new Button { Content = "Salir", IsCancel = true };
-        exit.Click += (_, _) => Close();
         var forgotten = new Button { Content = "La he olvidado…" };
         forgotten.Click += async (_, _) => await ForgetAsync();
-
-        Opened += (_, _) => password.Focus();
-        DockPanel.SetDock(forgotten, Dock.Left);
-        Content = new StackPanel
-        {
-            Margin = new Thickness(20),
-            Spacing = 8,
-            Children =
-            {
-                new TextBlock { Text = "Contraseña maestra" },
-                password,
-                error,
-                new DockPanel
-                {
-                    Margin = new Thickness(0, 12, 0, 0),
-                    Children =
-                    {
-                        forgotten,
-                        new StackPanel
-                        {
-                            Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right,
-                            Children = { open, exit },
-                        },
-                    },
-                },
-            },
-        };
+        var exit = new Button { Content = "Salir", IsCancel = true };
+        exit.Click += (_, _) => Close();
+        var panel = new UnlockPanel(vault, "Abrir", forgotten, exit) { Margin = new Thickness(20) };
+        panel.Unlocked += () => Unlocked?.Invoke();
+        Opened += (_, _) => panel.FocusPassword();
+        Content = panel;
     }
 
     public event Action? Unlocked;

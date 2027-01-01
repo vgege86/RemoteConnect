@@ -42,7 +42,9 @@ public sealed partial class ConnectionDialog : Window
             choices.Add(new Choice(connection.TunnelId, "(ya no existe)"));
         TunnelBox.ItemsSource = choices;
         TunnelBox.SelectedItem = choices.Find(c => c.Id == connection.TunnelId);
-        FillCredentials(connection.CredentialId);
+        FillCredentials(connection.CredentialId, connection.GatewayCredentialId);
+        GatewayBox.Text = connection.GatewayHost;
+        GatewayPortBox.Value = connection.GatewayPort;
         UserBox.Text = connection.UserName;
         PasswordBox.Text = _originalPassword;
         DescriptionBox.Text = connection.Description;
@@ -88,19 +90,28 @@ public sealed partial class ConnectionDialog : Window
         ResourcesTitle.IsVisible = ClipboardBox.IsVisible = ScreenPanel.IsVisible = !ssh;
         PrintersBox.IsVisible = DrivesPanel.IsVisible = KeysBox.IsVisible = rdp;
         VerifyBox.IsVisible = !vnc;
+        GatewayPanel.IsVisible = rdp;
         UpdateAccount();
         UpdateFolders();
     }
 
+    private Guid? GatewayCredentialId => (GatewayCredentialBox.SelectedItem as Choice)?.Id;
+
     private Guid? CredentialId => (CredentialBox.SelectedItem as Choice)?.Id;
 
-    private void FillCredentials(Guid? selected)
+    private void FillCredentials(Guid? selected, Guid? gateway)
     {
-        var choices = new List<Choice> { new(null, "Propia de esta conexión") };
-        choices.AddRange(_store.Credentials.OrderBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase)
-            .Select(c => new Choice(c.Id, c.UserName.Length > 0 ? $"{c.Name} ({c.UserName})" : c.Name)));
-        CredentialBox.ItemsSource = choices;
-        CredentialBox.SelectedItem = choices.Find(c => c.Id == selected) ?? choices[0];
+        List<Choice> shared = [.. _store.Credentials.OrderBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase)
+            .Select(c => new Choice(c.Id, c.UserName.Length > 0 ? $"{c.Name} ({c.UserName})" : c.Name))];
+        Fill(CredentialBox, "Propia de esta conexión", selected);
+        Fill(GatewayCredentialBox, "La misma cuenta del equipo", gateway);
+
+        void Fill(ComboBox box, string none, Guid? id)
+        {
+            List<Choice> choices = [new(null, none), .. shared];
+            box.ItemsSource = choices;
+            box.SelectedItem = choices.Find(c => c.Id == id) ?? choices[0];
+        }
     }
 
     private void OnCredentialChanged(object? sender, SelectionChangedEventArgs e) => UpdateAccount();
@@ -124,7 +135,7 @@ public sealed partial class ConnectionDialog : Window
             ProtectedPassword = password.Length > 0 ? _protector.Protect(password) : null,
         };
         if (await _editCredential(this, credential) is { } saved)
-            FillCredentials(saved.Id);
+            FillCredentials(saved.Id, GatewayCredentialId);
     }
 
     private async void OnChooseKey(object? sender, RoutedEventArgs e)
@@ -165,8 +176,12 @@ public sealed partial class ConnectionDialog : Window
     private void OnAccept(object? sender, RoutedEventArgs e)
     {
         var password = PasswordBox.Text ?? "";
+        var gateway = Protocol == ConnectionProtocol.Rdp ? GatewayBox.Text?.Trim() ?? "" : "";
         var connection = _original with
         {
+            GatewayHost = gateway,
+            GatewayPort = (int)(GatewayPortBox.Value ?? ConnectionProfile.DefaultGatewayPort),
+            GatewayCredentialId = gateway.Length > 0 ? GatewayCredentialId : null,
             Protocol = Protocol,
             Name = NameBox.Text?.Trim() ?? "",
             Host = HostBox.Text?.Trim() ?? "",

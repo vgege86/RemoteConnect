@@ -58,7 +58,37 @@ public class WindowsSessionTests
 
         // Más de 30 s después del último cambio: si el servidor no lo hubiera aceptado, se habría reconectado.
         Assert.Equal(1, connections());
+
+        // Cambiar de ventana, en los dos sentidos, tampoco la corta.
+        var session = (Control)window.Content!;
+        var other = new Window { Width = 1000, Height = 700, Content = new Panel() };
+        other.Show();
+        window.Content = null;
+        ((Panel)other.Content).Children.Add(session);
+        await Task.WhenAny(realEnded, Task.Delay(TimeSpan.FromSeconds(10)));
+        Assert.False(realEnded.IsCompleted, $"Se cerró al cambiar de ventana: {(realEnded.IsCompleted ? realEnded.Result.Message ?? "sin mensaje" : "")}");
+        ((Panel)other.Content).Children.Clear();
+        window.Content = session;
+        await Task.WhenAny(realEnded, Task.Delay(TimeSpan.FromSeconds(10)));
+        Assert.False(realEnded.IsCompleted, $"Se cerró al volver: {(realEnded.IsCompleted ? realEnded.Result.Message ?? "sin mensaje" : "")}");
+        Assert.Equal(1, connections());
+        other.Close();
         window.Close();
+    });
+
+    /// <summary>La librería cambia de modo en todo el proceso al usar una puerta de enlace.</summary>
+    [Fact]
+    public void Sessions_with_and_without_gateway_can_be_mixed() => RunOnUiThread(async () =>
+    {
+        var direct = new ConnectionProfile { Name = "cerrado", Host = "127.0.0.1", Port = 1, UserName = "x" };
+        foreach (var gateway in (bool[])[false, true, false, true])
+        {
+            var (_, _, ended, _) = Open(gateway ? direct with { GatewayHost = "127.0.0.1", GatewayPort = 1 } : direct, "x",
+                gateway ? new GatewayAccount(@"X\ana", "x") : null);
+            var end = await ended.WaitAsync(Timeout);
+            Assert.False(string.IsNullOrWhiteSpace(end.Message));
+            Assert.DoesNotContain("No se ha podido iniciar", end.Message);
+        }
     });
 
     [Fact]
@@ -86,7 +116,14 @@ public class WindowsSessionTests
 
         var recent = new RecentConnections(Path.Combine(folder, "recent.json"));
         recent.Add(store.Categories[0].Connections[0].Id);
-        await ShowAsync(new MainWindow(store, vault, new HostKeyStore(Path.Combine(folder, "known_hosts.json")), recent));
+        await ShowAsync(new MainWindow(store, vault, new HostKeyStore(Path.Combine(folder, "known_hosts.json")), recent, Path.Combine(folder, "settings.json")));
+        var main = new MainWindow(store, vault, new HostKeyStore(Path.Combine(folder, "known_hosts.json")), recent, Path.Combine(folder, "settings.json"));
+        main.Show();
+        await Task.Delay(500);
+        main.Lock();
+        await Task.Delay(500);
+        Assert.True(main.IsLocked);
+        main.Close();
         Task<Credential?> NoEdit(Window owner, Credential edited) => Task.FromResult<Credential?>(null);
         foreach (var connection in store.Categories[0].Connections)
             await ShowAsync(new ConnectionDialog(connection, "Cliente", store, vault, NoEdit));
@@ -94,6 +131,23 @@ public class WindowsSessionTests
         await ShowAsync(new CredentialDialog(credential, vault, _ => false));
         await ShowAsync(new MasterPasswordDialog(vault));
         await ShowAsync(new ExportDialog());
+        await ShowAsync(new OptionsDialog(new AppSettings(), true, null));
+        List<SavedCommand> commands = [new() { Name = "Disco", Text = "df -h" }];
+        await ShowAsync(new CommandsDialog(commands, () => Task.CompletedTask));
+        await ShowAsync(new CommandDialog(commands[0], _ => false));
+        await ShowAsync(new RunCommandDialog([new(store.Categories[0].Connections[2], "Cliente", true)], () => commands, _ => Task.CompletedTask,
+            _ => Task.FromResult<(ConnectionProfile, string?)?>(null), null!));
+        Assert.NotNull(LocalSystem.GetIdleTime());
+        Assert.Empty(LocalSystem.ReadPuttySessions().Categories);
+        using (var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(PuttySessions.RegistryPath + @"\mi%20web"))
+        {
+            key.SetValue("HostName", "web");
+            key.SetValue("PortNumber", 2200);
+        }
+
+        var putty = LocalSystem.ReadPuttySessions().Complete("ana").Categories[0].Connections[0].Connection;
+        Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(PuttySessions.RegistryPath);
+        Assert.Equal(("mi web", "web", 2200, "ana"), (putty.Name, putty.Host, putty.Port, putty.UserName));
     });
 
     [Fact]
@@ -112,6 +166,9 @@ public class WindowsSessionTests
             (_, _) => Task.FromResult<string?>(null), _ => Task.FromResult((true, (string?)password)), _ => [ssh]);
 
         await ConnectAsync(new SessionTab(ssh, false, services), password);
+        // «sort» lee la entrada: si no se cerrase, se quedaría esperando. Vale igual para cmd y para sh.
+        var command = await RemoteCommand.RunAsync(ssh, password, "echo hola& sort", services, CancellationToken.None).WaitAsync(Timeout);
+        Assert.Equal((0, "hola"), (command.ExitCode, command.Output.Trim()));
         await ConnectAsync(new SessionTab(ssh, true, services), password);
         await ConnectAsync(new SessionTab(ssh with { Id = Guid.NewGuid(), TunnelId = ssh.Id }, false, services), password);
         await ConnectAsync(new SessionTab(new ConnectionProfile
@@ -177,11 +234,12 @@ public class WindowsSessionTests
         window.Close();
     }
 
-    private static (Window Window, Task Connected, Task<SessionEnd> Ended, Func<int> Connections) Open(ConnectionProfile profile, string password)
+    private static (Window Window, Task Connected, Task<SessionEnd> Ended, Func<int> Connections) Open(
+        ConnectionProfile profile, string password, GatewayAccount? gateway = null)
     {
         var connected = new TaskCompletionSource();
         var ended = new TaskCompletionSource<SessionEnd>();
-        var session = LocalSystem.CreateRdpSession(profile, password);
+        var session = LocalSystem.CreateRdpSession(profile, password, gateway);
         var connections = 0;
         session.Connected += () =>
         {

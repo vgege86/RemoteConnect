@@ -7,7 +7,7 @@ public class FreeRdpTests
     private static readonly ConnectionProfile Connection = new() { Name = "Test", Host = "srv", UserName = @"DOM\ana" };
 
     private static IReadOnlyList<string> Build(ConnectionProfile connection, int scale = 100) =>
-        FreeRdp.BuildArguments(connection, "p \"ñ\"", 42, 1000, 700, scale);
+        FreeRdp.BuildArguments(connection, "p \"ñ\"", null, 42, 1000, 700, scale);
 
     [Fact]
     public void Adaptive_connection_follows_the_window()
@@ -58,7 +58,7 @@ public class FreeRdpTests
     public void Line_breaks_cannot_add_options()
     {
         Assert.Throws<ArgumentException>(() => Build(Connection with { UserName = "a\n/cert:ignore" }));
-        Assert.Throws<ArgumentException>(() => FreeRdp.BuildArguments(Connection, "a\n/cert:ignore", 1, 1, 1, 100));
+        Assert.Throws<ArgumentException>(() => FreeRdp.BuildArguments(Connection, "a\n/cert:ignore", null, 1, 1, 1, 100));
         Assert.All(Build(Connection with { Name = "a\n/cert:ignore" }), a => Assert.DoesNotContain('\n', a));
     }
 

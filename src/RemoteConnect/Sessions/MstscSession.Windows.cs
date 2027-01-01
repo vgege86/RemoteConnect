@@ -18,14 +18,16 @@ internal sealed class MstscSession : RdpSession
 
     private readonly ConnectionProfile _connection;
     private readonly string _password;
+    private readonly GatewayAccount? _gateway;
     private readonly DispatcherTimer _resizeRetry;
     private RdpControl? _control;
     private int _resizeAttempts;
 
-    public MstscSession(ConnectionProfile connection, string password)
+    public MstscSession(ConnectionProfile connection, string password, GatewayAccount? gateway)
     {
         _connection = connection;
         _password = password;
+        _gateway = gateway;
         _resizeRetry = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Normal, OnResizeRetry);
         _resizeRetry.Stop();
     }
@@ -93,6 +95,25 @@ internal sealed class MstscSession : RdpSession
         configuration.Security.AuthenticationLevel = _connection.VerifyServer
             ? AuthenticationLevel.PromptIfAuthenticationFails
             : AuthenticationLevel.NoAuthenticationOfServer;
+
+        if (_gateway is not null)
+        {
+            // El dominio va en el propio usuario, como en el equipo.
+            configuration.Gateway.GatewayUsageMethod = GatewayUsageMethod.Always;
+            configuration.Gateway.GatewayProfileUsageMethod = GatewayProfileUsageMethod.Explicit;
+            configuration.Gateway.GatewayCredsSource = GatewayCredentialSource.UsernameAndPassword;
+            configuration.Gateway.GatewayUserSelectedCredsSource = GatewayCredentialSource.UsernameAndPassword;
+            configuration.Gateway.GatewayHostname = _connection.GatewayPort == ConnectionProfile.DefaultGatewayPort
+                ? _connection.GatewayHost : $"{_connection.GatewayHost}:{_connection.GatewayPort}";
+            configuration.Gateway.GatewayUsername = _gateway.UserName;
+            configuration.Gateway.GatewayPassword = new SensitiveString(_gateway.Password);
+        }
+        else
+        {
+            // También significa «sin puerta de enlace», pero la librería carga igualmente la capa (MsRdpEx) que necesita
+            // para ellas. Si se cargara después de haber usado el control sin ella, no se podría abrir ninguna sesión más.
+            configuration.Gateway.GatewayUsageMethod = GatewayUsageMethod.BypassLocalAddresses;
+        }
 
         configuration.Connection.EnableAutoReconnect = true;
         configuration.Connection.MaxReconnectAttempts = 20;
