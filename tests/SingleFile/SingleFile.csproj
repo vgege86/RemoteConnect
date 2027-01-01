@@ -2,6 +2,7 @@
   <PropertyGroup>
     <AssemblyName>RemoteConnect.Windows.Tests</AssemblyName>
     <OutputType>Exe</OutputType>
+    <ApplicationManifest>../../src/RemoteConnect/app.manifest</ApplicationManifest>
     <ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>
     <TargetFramework>net10.0-windows</TargetFramework>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
