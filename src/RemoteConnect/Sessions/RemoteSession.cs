@@ -42,6 +42,9 @@ public interface IRemoteSession
     /// pasa: mientras la sesión no es la activa, los clics llegan a Avalonia.
     /// </summary>
     bool HasNativeFocus => false;
+
+    /// <summary>El ratón está encima de su ventana nativa.</summary>
+    bool HasNativePointer => false;
 }
 
 internal static class SessionFocus
@@ -71,6 +74,8 @@ public abstract class RdpSession : NativeControlHost, IRemoteSession
     public abstract void Disconnect();
 
     public virtual bool HasNativeFocus => false;
+
+    public virtual bool HasNativePointer => false;
 
     /// <summary>
     /// Píxeles que ocupará al mostrarse. Un control oculto no tiene tamaño: se usa el del contenedor de las pestañas.

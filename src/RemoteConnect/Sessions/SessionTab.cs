@@ -90,6 +90,8 @@ public sealed class SessionTab(ConnectionProfile connection, bool files, Session
 
     public bool HasNativeFocus => _session?.HasNativeFocus == true;
 
+    public bool HasNativePointer => _session?.HasNativePointer == true;
+
     public IBrush StateBrush => State switch
     {
         SessionState.Connected => Brushes.LimeGreen,

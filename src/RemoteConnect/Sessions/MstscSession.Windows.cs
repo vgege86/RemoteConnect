@@ -38,6 +38,9 @@ internal sealed partial class MstscSession : RdpSession
     public override bool HasNativeFocus => _control is { IsHandleCreated: true } control
         && GetFocus() is var focused && (focused == control.Handle || IsChild(control.Handle, focused));
 
+    public override bool HasNativePointer => _control is { IsHandleCreated: true, Visible: true } control
+        && control.RectangleToScreen(control.ClientRectangle).Contains(System.Windows.Forms.Cursor.Position);
+
     [LibraryImport("user32.dll")]
     private static partial nint GetFocus();
 

@@ -197,14 +197,29 @@ public sealed partial class MainWindow
 
     private static bool IsNative(SessionTab tab) => tab.View.GetVisualDescendants().OfType<NativeControlHost>().Any();
 
+    /// <summary>
+    /// Un escritorio remoto se queda con el teclado al pulsar en él, pero también por su cuenta al terminar de conectar. En el
+    /// segundo caso se le quita, para que lo que se está escribiendo no vaya a parar a otro equipo.
+    /// </summary>
     private void FollowNativeFocus()
     {
-        if (_panes.Count == 1 || IsLocked)
-            return;
-        var focused = _panes.Find(p => p?.HasNativeFocus == true);
-        // Solo al cambiar: al elegir otra pestaña, la anterior tarda un momento en soltar el teclado.
-        if (focused is not null && focused != _lastNativeFocus)
-            Tabs.SelectedItem = focused;
+        var active = _panes[_activePane];
+        var focused = _sessions.FirstOrDefault(s => s.HasNativeFocus);
+        if (focused is not null && (focused != active || IsLocked))
+        {
+            // Solo al cambiar: al elegir otra pestaña, la anterior tarda un momento en soltar el teclado.
+            if (focused != _lastNativeFocus && !IsLocked && _panes.Contains(focused) && focused.HasNativePointer)
+            {
+                Tabs.SelectedItem = focused;
+            }
+            else
+            {
+                LocalSystem.TakeKeyboardFocus(this);
+                if (!IsLocked && active is not null && IsNative(active))
+                    active.Focus();
+            }
+        }
+
         _lastNativeFocus = focused;
     }
 

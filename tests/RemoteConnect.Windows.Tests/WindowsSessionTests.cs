@@ -263,14 +263,14 @@ public class WindowsSessionTests
         await CheckAsync(false, true);
         main.Split(1, 2);
         await CheckAsync(true, true);
-        // Al quedarse el escritorio remoto con el teclado, como cuando se pulsa en él, pasa a ser la parte activa.
-        Assert.False(first.View.IsActive);
+        Assert.True(second.View.IsActive);
         main.Activate();
-        first.View.IsActive = true;
-        first.Focus();
-        first.View.IsActive = false;
-        await Task.Delay(1000);
-        Assert.True(first.HasNativeFocus && first.View.IsActive && !second.View.IsActive, $"{first.HasNativeFocus} {first.View.IsActive} {second.View.IsActive}");
+        var area = first.View.PointToScreen(new Avalonia.Point(first.View.Bounds.Width / 2, first.View.Bounds.Height / 2));
+        // Si se queda con el teclado por su cuenta, se le quita; si tiene el ratón encima, es que se ha pulsado en él.
+        await StealFocusAsync(0, 0);
+        Assert.True(second.View.IsActive && !(main.IsActive && first.HasNativeFocus), $"{main.IsActive} {first.HasNativeFocus} {second.View.IsActive}");
+        await StealFocusAsync(area.X, area.Y);
+        Assert.True(first.View.IsActive && !second.View.IsActive, $"{main.IsActive} {first.HasNativeFocus} {first.HasNativePointer}");
         main.Split(2, 2);
         await CheckAsync(true, true);
         var window = main.Detach(first);
@@ -286,6 +286,15 @@ public class WindowsSessionTests
         var entries = new AccessLog(Path.Combine(folder, "access.jsonl")).Read();
         Assert.Equal(2, entries.Count);
         Assert.All(entries, e => Assert.NotNull(e.End));
+
+        async Task StealFocusAsync(int x, int y)
+        {
+            System.Windows.Forms.Cursor.Position = new System.Drawing.Point(x, y);
+            first.View.IsActive = true;
+            first.Focus();
+            first.View.IsActive = false;
+            await Task.Delay(1000);
+        }
 
         async Task CheckAsync(bool firstVisible, bool secondVisible)
         {
