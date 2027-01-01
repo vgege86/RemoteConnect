@@ -1,5 +1,5 @@
 ; Instalador de Windows, solo para el usuario actual: no pide permisos de administrador.
-; makensis -DVERSION=1.2.3 -DSOURCE=<RemoteConnect.exe> -DOUTPUT=<instalador.exe> RemoteConnect.nsi
+; makensis -DVERSION=1.2.3 -DSOURCE=<carpeta publicada> -DOUTPUT=<instalador.exe> RemoteConnect.nsi
 Unicode true
 !include MUI2.nsh
 
@@ -47,7 +47,8 @@ VIAddVersionKey "LegalCopyright" "Copyright (C) 2026-2027 vgege86. Licencia GPLv
 Section
   !insertmacro WaitUntilClosed
   SetOutPath "$INSTDIR"
-  File "/oname=RemoteConnect.exe" "${SOURCE}"
+  File "/oname=RemoteConnect.exe" "${SOURCE}\RemoteConnect.exe"
+  File "${SOURCE}\THIRD-PARTY-NOTICES.txt"
   File "/oname=LICENSE.txt" "..\..\LICENSE"
   WriteUninstaller "$INSTDIR\uninstall.exe"
   CreateShortcut "$SMPROGRAMS\RemoteConnect.lnk" "$INSTDIR\RemoteConnect.exe"
@@ -69,6 +70,7 @@ Section "Uninstall"
   !insertmacro WaitUntilClosed
   Delete "$INSTDIR\RemoteConnect.exe"
   Delete "$INSTDIR\LICENSE.txt"
+  Delete "$INSTDIR\THIRD-PARTY-NOTICES.txt"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\RemoteConnect.lnk"

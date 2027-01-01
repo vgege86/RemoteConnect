@@ -8,7 +8,7 @@ Assert (-not (Test-Path $user)) 'ya había datos del usuario'
 $folder = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid())
 Expand-Archive $Zip $folder
 
-Assert (Test-Path "$folder\LICENSE") 'falta la licencia'
+Assert ((Test-Path "$folder\LICENSE") -and (Test-Path "$folder\THIRD-PARTY-NOTICES.txt")) 'faltan las licencias'
 
 $app = Start-Process "$folder\RemoteConnect.exe" -PassThru
 $title = 'RemoteConnect (portable)'
