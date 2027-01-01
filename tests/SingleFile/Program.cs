@@ -20,6 +20,7 @@ internal static class Check
         var stop = new CancellationTokenSource();
         task.ContinueWith(_ => stop.Cancel());
         Dispatcher.UIThread.MainLoop(stop.Token);
+        Console.WriteLine($"estado: {task.Status} {task.Exception}");
         return task.IsCompletedSuccessfully;
     }
 
