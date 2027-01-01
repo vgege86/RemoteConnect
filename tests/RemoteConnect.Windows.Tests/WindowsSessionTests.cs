@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input.Platform;
 using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using RemoteConnect.Core;
@@ -137,6 +138,26 @@ public class WindowsSessionTests
         await ShowAsync(new CommandDialog(commands[0], _ => false));
         await ShowAsync(new RunCommandDialog([new(store.Categories[0].Connections[2], "Cliente", true)], () => commands, _ => Task.CompletedTask,
             _ => Task.FromResult<(ConnectionProfile, string?)?>(null), null!));
+        var server = store.Categories[0].Connections[2];
+        List<ScheduledCommand> schedules = [new() { Name = "Disco", Text = "df", Servers = [server.Id] }];
+        List<SchedulesDialog.Server> servers = [new(server.Id, server.Name, "Cliente")];
+        var runner = new ScheduleRunner(() => schedules, store.Find, c => (c, null), null!);
+        await ShowAsync(new SchedulesDialog(schedules, servers, runner, () => Task.CompletedTask));
+        await ShowAsync(new ScheduleDialog(schedules[0], servers));
+        var log = new AccessLog(Path.Combine(folder, "access.jsonl"));
+        log.End(log.Start("Cliente", "srv", "RDP", "srv", DateTimeOffset.Now.AddHours(-1)), DateTimeOffset.Now);
+        await ShowAsync(new AccessLogDialog(log, true));
+
+        var clip = new Window { Width = 300, Height = 200 };
+        clip.Show();
+        await SecretClipboard.CopyAsync(clip, "secreta ñ");
+        Assert.Equal("secreta ñ", await clip.Clipboard!.TryGetTextAsync());
+        Assert.True(SecretClipboard.IsPending);
+        await SecretClipboard.ClearAsync();
+        Assert.True(string.IsNullOrEmpty(await clip.Clipboard!.TryGetTextAsync()));
+        LocalSystem.Notify(clip, "título", "mensaje");
+        clip.Close();
+        Assert.Throws<IOException>(() => LocalSystem.OpenInEditor(Path.Combine(folder, "no existe.exe"), "a"));
         Assert.NotNull(LocalSystem.GetIdleTime());
         Assert.Empty(LocalSystem.ReadPuttySessions().Categories);
         using (var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(PuttySessions.RegistryPath + @"\mi%20web"))
@@ -206,6 +227,64 @@ public class WindowsSessionTests
         Assert.True(Assert.Single(again.Files).Exists);
         await SftpTransfer.DeleteAsync(client, remote, CancellationToken.None);
         Assert.DoesNotContain(await SftpTransfer.ListAsync(client, home, CancellationToken.None), f => f.Name == "envío");
+    });
+
+    /// <summary>Cambiar el reparto de la pantalla no debe cortar las sesiones, que son ventanas nativas.</summary>
+    [Fact]
+    public void Split_screen_keeps_sessions() => RunOnUiThread(async () =>
+    {
+        if (Environment.GetEnvironmentVariable("REMOTECONNECT_TEST_HOST") is not { Length: > 0 } host
+            || Environment.GetEnvironmentVariable("REMOTECONNECT_TEST_SSH_USER") is not { Length: > 0 } sshUser)
+            return;
+        var folder = Directory.CreateTempSubdirectory("remoteconnect-tests").FullName;
+        var store = ConnectionStore.Load(Path.Combine(folder, "connections.json"));
+        var vault = new SecretVault(store, LocalSystem.CreateProtector(folder));
+        var password = vault.Protect(Environment.GetEnvironmentVariable("REMOTECONNECT_TEST_PASSWORD")!);
+        var rdp = new ConnectionProfile
+        {
+            Name = "rdp", Host = host, VerifyServer = false, ProtectedPassword = password,
+            UserName = Environment.GetEnvironmentVariable("REMOTECONNECT_TEST_USER")!,
+        };
+        var ssh = new ConnectionProfile
+        {
+            Name = "ssh", Protocol = ConnectionProtocol.Ssh, Host = "127.0.0.1", Port = 22, UserName = sshUser, VerifyServer = false,
+            ProtectedPassword = password,
+        };
+        store.Put(rdp, "Cliente");
+        store.Put(ssh, "Cliente");
+        var main = new MainWindow(store, vault, new HostKeyStore(Path.Combine(folder, "known_hosts.json")),
+            new RecentConnections(Path.Combine(folder, "recent.json")), Path.Combine(folder, "settings.json"));
+        main.Show();
+        await main.OpenAsync(rdp);
+        await main.OpenAsync(ssh);
+        var (first, second) = (main.AllSessions.First(), main.AllSessions.Last());
+        for (var i = 0; i < Timeout.TotalSeconds * 5 && main.AllSessions.Any(s => s.State == SessionState.Connecting); i++)
+            await Task.Delay(200);
+        await CheckAsync(false, true);
+        main.Split(1, 2);
+        await CheckAsync(true, true);
+        main.Split(2, 2);
+        await CheckAsync(true, true);
+        var window = main.Detach(first);
+        await CheckAsync(true, true);
+        main.Attach(window);
+        await CheckAsync(true, true);
+        main.Split(1, 1);
+        await CheckAsync(true, false);
+        foreach (var session in main.AllSessions)
+            session.Stop();
+        main.Close();
+
+        var entries = new AccessLog(Path.Combine(folder, "access.jsonl")).Read();
+        Assert.Equal(2, entries.Count);
+        Assert.All(entries, e => Assert.NotNull(e.End));
+
+        async Task CheckAsync(bool firstVisible, bool secondVisible)
+        {
+            await Task.Delay(2500);
+            Assert.Equal((SessionState.Connected, SessionState.Connected), (first.State, second.State));
+            Assert.Equal((firstVisible, secondVisible), (first.View.IsVisible, second.View.IsVisible));
+        }
     });
 
     private static async Task ShowAsync(Window window)

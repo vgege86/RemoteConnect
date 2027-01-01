@@ -10,7 +10,7 @@ public sealed partial class MainWindow
 {
     private readonly List<SessionWindow> _detached = [];
 
-    private IEnumerable<SessionTab> AllSessions => _sessions.Concat(_detached.Select(w => w.Tab));
+    internal IEnumerable<SessionTab> AllSessions => _sessions.Concat(_detached.Select(w => w.Tab));
 
     /// <summary>Ventana sobre la que preguntar al usuario: la que está usando o su diálogo abierto.</summary>
     private Window DialogOwner

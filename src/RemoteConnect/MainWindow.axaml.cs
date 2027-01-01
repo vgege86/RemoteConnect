@@ -628,7 +628,7 @@ public sealed partial class MainWindow : Window
 
     /// <param name="another">Abre otra pestaña aunque ya haya una.</param>
     /// <returns><c>false</c> si no se ha podido o el usuario ha cancelado.</returns>
-    private async Task<bool> OpenAsync(ConnectionProfile connection, bool files = false, bool another = false)
+    internal async Task<bool> OpenAsync(ConnectionProfile connection, bool files = false, bool another = false)
     {
         if (!another && AllSessions.FirstOrDefault(s => s.Connection.Id == connection.Id && s.ShowsFiles == files) is { } open)
         {
