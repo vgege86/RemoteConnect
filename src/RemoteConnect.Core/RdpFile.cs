@@ -30,11 +30,9 @@ public static class RdpFile
         bool Flag(string key, bool missing) => values.TryGetValue(key, out var value) ? value == "1" : missing;
 
         var (host, port) = ForeignCollection.SplitAddress(Get("full address"));
-        if (Get("gatewayhostname").Length > 0 && Get("gatewayusagemethod") is "1" or "2")
-        {
-            result.Skipped.Add($"{name}: usa una puerta de enlace de Escritorio remoto, que aún no se admite.");
-            return;
-        }
+        // 1: siempre; 2: si no se llega directamente. Los demás valores son no usarla.
+        var (gateway, gatewayPort) = Get("gatewayusagemethod") is "1" or "2"
+            ? ForeignCollection.SplitAddress(Get("gatewayhostname")) : ("", null);
 
         var user = Get("username");
         var domain = Get("domain");
@@ -46,6 +44,8 @@ public static class RdpFile
             Name = name,
             Host = host,
             Port = port ?? (int.TryParse(Get("server port"), out var number) ? number : ConnectionProfile.DefaultPort(ConnectionProtocol.Rdp)),
+            GatewayHost = gateway,
+            GatewayPort = gatewayPort ?? ConnectionProfile.DefaultGatewayPort,
             UserName = domain.Length > 0 && !user.Contains('\\') && !user.Contains('@') && user.Length > 0 ? $@"{domain}\{user}" : user,
             ShareClipboard = Flag("redirectclipboard", true),
             SharePrinters = Flag("redirectprinters", false),

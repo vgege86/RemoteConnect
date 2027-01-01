@@ -30,15 +30,7 @@ internal sealed class SshSession : Decorator, IRemoteSession
     public SshSession(SshConnector connector)
     {
         _connector = connector;
-        _model.UserInput += (_, e) =>
-        {
-            var data = e.Data.ToArray();
-            _outgoing.Writer.TryWrite(shell =>
-            {
-                shell.Write(data, 0, data.Length);
-                shell.Flush();
-            });
-        };
+        _model.UserInput += (_, e) => Send(e.Data.ToArray());
         _model.SizeChanged += (_, e) => _outgoing.Writer.TryWrite(shell => shell.ChangeWindowSize((uint)e.Cols, (uint)e.Rows, 0, 0));
         _terminal = new TerminalControl
         {
@@ -62,6 +54,14 @@ internal sealed class SshSession : Decorator, IRemoteSession
 
     public void FocusRemote() => _terminal.Focus();
 
+    /// <summary>Escribe el comando en la consola y lo ejecuta.</summary>
+    public void Run(string command)
+    {
+        var data = System.Text.Encoding.UTF8.GetBytes(command.ReplaceLineEndings("\n").TrimEnd('\n').Replace('\n', '\r') + "\r");
+        Send(data);
+        FocusRemote();
+    }
+
     public void Disconnect()
     {
         _ended = true;
@@ -77,6 +77,12 @@ internal sealed class SshSession : Decorator, IRemoteSession
         _started = true;
         _ = RunAsync();
     }
+
+    private void Send(byte[] data) => _outgoing.Writer.TryWrite(shell =>
+    {
+        shell.Write(data, 0, data.Length);
+        shell.Flush();
+    });
 
     private async void OnTerminalKeyDown(object? sender, KeyEventArgs e)
     {

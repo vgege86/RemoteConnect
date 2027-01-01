@@ -32,6 +32,7 @@ internal sealed class VncSession : Control, IRemoteSession
     private string? _lastClipboard;
     private bool _altGr;
     private bool _started;
+    private Window? _window;
     private bool _ended;
     private bool _wasResizable;
     private int _updatePending;
@@ -69,8 +70,9 @@ internal sealed class VncSession : Control, IRemoteSession
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
-        if (TopLevel.GetTopLevel(this) is Window window)
-            window.Activated += OnWindowActivated;
+        _window = TopLevel.GetTopLevel(this) as Window;
+        if (_window is not null)
+            _window.Activated += OnWindowActivated;
         if (_started)
             return;
         _started = true;
@@ -80,8 +82,9 @@ internal sealed class VncSession : Control, IRemoteSession
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnDetachedFromVisualTree(e);
-        if (TopLevel.GetTopLevel(this) is Window window)
-            window.Activated -= OnWindowActivated;
+        if (_window is not null)
+            _window.Activated -= OnWindowActivated;
+        _window = null;
     }
 
     private async Task RunAsync()

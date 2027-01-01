@@ -87,6 +87,19 @@
         <CheckBox x:Name="ViewOnlyBox" Content="Solo ver, sin enviar teclado ni ratón" />
         </StackPanel>
 
+        <StackPanel x:Name="GatewayPanel" Spacing="8">
+          <TextBlock Classes="section" Text="Puerta de enlace de Escritorio remoto" />
+          <Grid ColumnDefinitions="*,Auto,120">
+            <TextBox x:Name="GatewayBox" PlaceholderText="Opcional: puerta.cliente.com" />
+            <TextBlock Grid.Column="1" Text="Puerto" VerticalAlignment="Center" Margin="12,0" />
+            <NumericUpDown Grid.Column="2" x:Name="GatewayPortBox" Minimum="1" Maximum="65535" FormatString="0" ShowButtonSpinner="False" />
+          </Grid>
+          <Grid ColumnDefinitions="Auto,*">
+            <TextBlock Text="Entrar con" VerticalAlignment="Center" Margin="0,0,12,0" />
+            <ComboBox Grid.Column="1" x:Name="GatewayCredentialBox" HorizontalAlignment="Stretch" />
+          </Grid>
+        </StackPanel>
+
         <TextBlock Classes="section" Text="Avanzado" />
         <CheckBox x:Name="KeysBox" Content="Enviar Alt+Tab, Win, etc. al equipo remoto" />
         <CheckBox x:Name="VerifyBox" Content="Comprobar la identidad del servidor" />

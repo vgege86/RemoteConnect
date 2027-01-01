@@ -30,6 +30,7 @@ internal sealed partial class FreeRdpSession : RdpSession
 
     private readonly ConnectionProfile _connection;
     private readonly string _password;
+    private readonly GatewayAccount? _gateway;
     private readonly DispatcherTimer _timer;
     private X11? _x11;
     private Process? _process;
@@ -40,10 +41,11 @@ internal sealed partial class FreeRdpSession : RdpSession
     private bool _wasConnected;
     private long? _resizedAt;
 
-    public FreeRdpSession(ConnectionProfile connection, string password)
+    public FreeRdpSession(ConnectionProfile connection, string password, GatewayAccount? gateway)
     {
         _connection = connection;
         _password = password;
+        _gateway = gateway;
         _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(200), DispatcherPriority.Normal, OnTick);
         _timer.Stop();
     }
@@ -118,7 +120,7 @@ internal sealed partial class FreeRdpSession : RdpSession
         try
         {
             var scale = (int)Math.Round((TopLevel.GetTopLevel(this)?.RenderScaling ?? 1) * 100);
-            var arguments = FreeRdp.BuildArguments(_connection, _password, _host, size.Width, size.Height, scale);
+            var arguments = FreeRdp.BuildArguments(_connection, _password, _gateway, _host, size.Width, size.Height, scale);
             var process = Launch(Executable) ?? Launch(AlternativeExecutable);
             if (process is null)
             {
@@ -146,7 +148,7 @@ internal sealed partial class FreeRdpSession : RdpSession
         }
         catch (Exception ex) when (ex is IOException or ArgumentException)
         {
-            RaiseEnded(new SessionEnd($"No se ha podido iniciar FreeRDP: {ex.Message}"));
+            RaiseEnded(new SessionEnd($"No se ha podido conectar: {ex.Message}"));
         }
     }
 

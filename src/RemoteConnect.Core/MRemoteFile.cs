@@ -92,10 +92,10 @@ public static class MRemoteFile
 
             var user = Get(node, "Username");
             var domain = Get(node, "Domain");
-            var encrypted = Get(node, "Password");
-            var secret = encrypted.Length == 0 ? "" : readable ? Decrypt(encrypted, key, iterations) : null;
-            if (secret is null)
-                result.Unreadable.Add(name);
+            var secret = GetPassword(node, "Password", name);
+            var (gateway, gatewayPort) = protocol == ConnectionProtocol.Rdp && Get(node, "RDGatewayUsageMethod") is "Always" or "Detect"
+                ? ForeignCollection.SplitAddress(Get(node, "RDGatewayHostname")) : ("", null);
+            var gatewayUser = gateway.Length > 0 && Get(node, "RDGatewayUseConnectionCredentials") == "No" ? Get(node, "RDGatewayUsername") : "";
             var mac = Get(node, "MacAddress");
             result.Add(category, new ConnectionProfile
             {
@@ -104,17 +104,38 @@ public static class MRemoteFile
                 Description = Get(node, "Descr", "Description"),
                 Host = Get(node, "Hostname").Trim(),
                 Port = int.TryParse(Get(node, "Port"), NumberStyles.None, null, out var port) ? port : ConnectionProfile.DefaultPort(protocol.Value),
-                UserName = protocol == ConnectionProtocol.Vnc ? ""
-                    : protocol == ConnectionProtocol.Rdp && domain.Length > 0 && user.Length > 0 && !user.Contains('\\') && !user.Contains('@') ? $@"{domain}\{user}"
-                    : user,
+                UserName = protocol switch
+                {
+                    ConnectionProtocol.Vnc => "",
+                    ConnectionProtocol.Rdp => WithDomain(domain, user),
+                    _ => user,
+                },
+                GatewayHost = gateway,
+                GatewayPort = gatewayPort ?? ConnectionProfile.DefaultGatewayPort,
+                GatewayCredentialId = gatewayUser.Length == 0 ? null : result.AddCredential(
+                    $"Puerta de enlace {gateway}", WithDomain(Get(node, "RDGatewayDomain"), gatewayUser), GetPassword(node, "RDGatewayPassword", name)),
                 ShareClipboard = Get(node, "RedirectClipboard") is not { Length: > 0 } clipboard || IsTrue(clipboard),
                 SharePrinters = IsTrue(Get(node, "RedirectPrinters")),
                 DriveSharing = IsTrue(Get(node, "RedirectDiskDrives")) || Get(node, "RedirectDiskDrives") is "All" ? DriveSharing.All : DriveSharing.None,
                 ViewOnly = protocol == ConnectionProtocol.Vnc && IsTrue(Get(node, "VNCViewOnly")),
                 MacAddress = WakeOnLan.ParseMac(mac) is null ? "" : mac,
-            }, string.IsNullOrEmpty(secret) ? null : secret);
+            }, secret);
+        }
+
+        string? GetPassword(XElement node, string attribute, string name)
+        {
+            var encrypted = Get(node, attribute);
+            if (encrypted.Length == 0)
+                return null;
+            var secret = readable ? Decrypt(encrypted, key, iterations) : null;
+            if (secret is null)
+                result.Unreadable.Add(name);
+            return string.IsNullOrEmpty(secret) ? null : secret;
         }
     }
+
+    private static string WithDomain(string domain, string user) =>
+        domain.Length > 0 && user.Length > 0 && !user.Contains('\\') && !user.Contains('@') ? $@"{domain}\{user}" : user;
 
     /// <summary>Valor propio o, si está marcado como heredado, el de la carpeta que lo contiene.</summary>
     private static string Get(XElement node, string name, string? inheritName = null)

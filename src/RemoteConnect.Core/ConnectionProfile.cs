@@ -54,6 +54,14 @@ public sealed record ConnectionProfile
     /// <summary>Conexión SSH a través de la que se llega al equipo; <c>null</c> para conectar directamente.</summary>
     public Guid? TunnelId { get; init; }
 
+    /// <summary>RDP: puerta de enlace de Escritorio remoto; vacía para no usarla.</summary>
+    public string GatewayHost { get; init; } = "";
+
+    public int GatewayPort { get; init; } = DefaultGatewayPort;
+
+    /// <summary>Credencial compartida para la puerta de enlace; <c>null</c> para entrar con la cuenta del equipo.</summary>
+    public Guid? GatewayCredentialId { get; init; }
+
     /// <summary>VNC: ver sin enviar teclado ni ratón.</summary>
     public bool ViewOnly { get; init; }
 
@@ -85,6 +93,10 @@ public sealed record ConnectionProfile
 
     public string Address => Port == DefaultPort(Protocol) ? Host : Host.Contains(':') ? $"[{Host}]:{Port}" : $"{Host}:{Port}";
 
+    public const int DefaultGatewayPort = 443;
+
+    public bool UsesGateway => Protocol == ConnectionProtocol.Rdp && GatewayHost.Length > 0;
+
     public static int DefaultPort(ConnectionProtocol protocol) => protocol switch
     {
         ConnectionProtocol.Vnc => 5900,
@@ -106,6 +118,16 @@ public sealed record ConnectionProfile
             return "El usuario o las carpetas compartidas contienen caracteres no válidos.";
         if (Port is < 1 or > 65535)
             return "El puerto debe estar entre 1 y 65535.";
+        if (UsesGateway)
+        {
+            if (Uri.CheckHostName(GatewayHost) == UriHostNameType.Unknown)
+                return $"«{GatewayHost}» no es un nombre válido para la puerta de enlace.";
+            if (GatewayPort is < 1 or > 65535)
+                return "El puerto de la puerta de enlace debe estar entre 1 y 65535.";
+            if (TunnelId is not null)
+                return "Elige entre el túnel SSH y la puerta de enlace: no se pueden usar a la vez.";
+        }
+
         if (Protocol == ConnectionProtocol.Ssh && CredentialId is null && string.IsNullOrWhiteSpace(UserName))
             return "SSH necesita un usuario.";
         if (MacAddress.Length > 0 && WakeOnLan.ParseMac(MacAddress) is null)
@@ -121,11 +143,16 @@ public sealed record ConnectionProfile
     public ConnectionProfile WithCredential(Credential credential) =>
         this with { CredentialId = null, UserName = credential.UserName, ProtectedPassword = credential.ProtectedPassword };
 
+    public bool HasSameGateway(ConnectionProfile other) =>
+        string.Equals(GatewayHost, other.GatewayHost, StringComparison.OrdinalIgnoreCase)
+        && (GatewayHost.Length == 0 || GatewayPort == other.GatewayPort);
+
     /// <summary>Mismo destino, camino y cuenta: una contraseña guardada para uno sirve para el otro.</summary>
     public bool HasSameTarget(ConnectionProfile other) =>
         Protocol == other.Protocol
         && Port == other.Port
         && TunnelId == other.TunnelId
+        && HasSameGateway(other)
         && string.Equals(Host, other.Host, StringComparison.OrdinalIgnoreCase)
         && string.Equals(UserName, other.UserName, StringComparison.OrdinalIgnoreCase);
 }

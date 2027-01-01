@@ -17,8 +17,8 @@ internal static class LocalSystem
     public static ISecretProtector CreateProtector(string dataFolder) =>
         new KeyFileProtector(Path.Combine(dataFolder, "key"));
 
-    public static RdpSession CreateRdpSession(ConnectionProfile connection, string password) =>
-        new FreeRdpSession(connection, password);
+    public static RdpSession CreateRdpSession(ConnectionProfile connection, string password, GatewayAccount? gateway = null) =>
+        new FreeRdpSession(connection, password, gateway);
 
     /// <summary>
     /// Si una sesión tiene el foco de X11, el gestor de ventanas no se lo quita al abrir un diálogo: se toma a mano

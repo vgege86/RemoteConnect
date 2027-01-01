@@ -11,7 +11,7 @@ public sealed partial class MainWindow
 
     private static readonly TimeSpan CheckInterval = TimeSpan.FromMinutes(3);
 
-    private readonly Dictionary<(ConnectionProtocol, string, int, Guid?), HostStatus> _status = [];
+    private readonly Dictionary<(ConnectionProtocol, string, int, Guid?, bool), HostStatus> _status = [];
     private bool _checkingHosts;
 
     private void InitializeStatus()
@@ -30,8 +30,8 @@ public sealed partial class MainWindow
         Closed += (_, _) => timer.Stop();
     }
 
-    private static (ConnectionProtocol, string, int, Guid?) StatusKey(ConnectionProfile connection) =>
-        (connection.Protocol, connection.Host.ToLowerInvariant(), connection.Port, connection.TunnelId);
+    private static (ConnectionProtocol, string, int, Guid?, bool) StatusKey(ConnectionProfile connection) =>
+        (connection.Protocol, connection.Host.ToLowerInvariant(), connection.Port, connection.TunnelId, connection.UsesGateway);
 
     private HostStatus GetStatus(ConnectionProfile connection) => _status.GetValueOrDefault(StatusKey(connection));
 

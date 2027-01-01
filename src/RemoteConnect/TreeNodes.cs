@@ -21,6 +21,8 @@ public sealed class CategoryNode(Category category, IReadOnlyList<ConnectionNode
     : GroupNode(category.Id, category.Name, connections)
 {
     public Category Category { get; } = category;
+
+    public bool HasSsh => Connections.Any(c => c.IsSsh);
 }
 
 /// <param name="group"><see cref="GroupNode.Key"/> del grupo en el que está.</param>

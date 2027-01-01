@@ -34,6 +34,10 @@ public class WindowsSessionTests
         var end = await ended.WaitAsync(Timeout);
         Assert.False(string.IsNullOrWhiteSpace(end.Message));
 
+        (_, _, ended, _) = Open(unreachable with { GatewayHost = "127.0.0.1", GatewayPort = 1 }, "x", new GatewayAccount(@"X\ana", "x"));
+        end = await ended.WaitAsync(Timeout);
+        Assert.False(string.IsNullOrWhiteSpace(end.Message));
+
         if (Environment.GetEnvironmentVariable("REMOTECONNECT_TEST_HOST") is not { Length: > 0 } host)
             return;
 
@@ -58,6 +62,21 @@ public class WindowsSessionTests
 
         // Más de 30 s después del último cambio: si el servidor no lo hubiera aceptado, se habría reconectado.
         Assert.Equal(1, connections());
+
+        // Cambiar de ventana, en los dos sentidos, tampoco la corta.
+        var session = (Control)window.Content!;
+        var other = new Window { Width = 1000, Height = 700, Content = new Panel() };
+        other.Show();
+        window.Content = null;
+        ((Panel)other.Content).Children.Add(session);
+        await Task.WhenAny(realEnded, Task.Delay(TimeSpan.FromSeconds(10)));
+        Assert.False(realEnded.IsCompleted, $"Se cerró al cambiar de ventana: {(realEnded.IsCompleted ? realEnded.Result.Message ?? "sin mensaje" : "")}");
+        ((Panel)other.Content).Children.Clear();
+        window.Content = session;
+        await Task.WhenAny(realEnded, Task.Delay(TimeSpan.FromSeconds(10)));
+        Assert.False(realEnded.IsCompleted, $"Se cerró al volver: {(realEnded.IsCompleted ? realEnded.Result.Message ?? "sin mensaje" : "")}");
+        Assert.Equal(1, connections());
+        other.Close();
         window.Close();
     });
 
@@ -101,7 +120,12 @@ public class WindowsSessionTests
         await ShowAsync(new CredentialDialog(credential, vault, _ => false));
         await ShowAsync(new MasterPasswordDialog(vault));
         await ShowAsync(new ExportDialog());
-        await ShowAsync(new OptionsDialog(new AppSettings(), true));
+        await ShowAsync(new OptionsDialog(new AppSettings(), true, null));
+        List<SavedCommand> commands = [new() { Name = "Disco", Text = "df -h" }];
+        await ShowAsync(new CommandsDialog(commands, () => Task.CompletedTask));
+        await ShowAsync(new CommandDialog(commands[0], _ => false));
+        await ShowAsync(new RunCommandDialog([new(store.Categories[0].Connections[2], "Cliente", true)], () => commands, _ => Task.CompletedTask,
+            _ => Task.FromResult<(ConnectionProfile, string?)?>(null), null!));
         Assert.NotNull(LocalSystem.GetIdleTime());
         Assert.Empty(LocalSystem.ReadPuttySessions().Categories);
         using (var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(PuttySessions.RegistryPath + @"\mi%20web"))
@@ -131,6 +155,9 @@ public class WindowsSessionTests
             (_, _) => Task.FromResult<string?>(null), _ => Task.FromResult((true, (string?)password)), _ => [ssh]);
 
         await ConnectAsync(new SessionTab(ssh, false, services), password);
+        // «sort» lee la entrada: si no se cerrase, se quedaría esperando. Vale igual para cmd y para sh.
+        var command = await RemoteCommand.RunAsync(ssh, password, "echo hola& sort", services, CancellationToken.None).WaitAsync(Timeout);
+        Assert.Equal((0, "hola"), (command.ExitCode, command.Output.Trim()));
         await ConnectAsync(new SessionTab(ssh, true, services), password);
         await ConnectAsync(new SessionTab(ssh with { Id = Guid.NewGuid(), TunnelId = ssh.Id }, false, services), password);
         await ConnectAsync(new SessionTab(new ConnectionProfile
@@ -196,11 +223,12 @@ public class WindowsSessionTests
         window.Close();
     }
 
-    private static (Window Window, Task Connected, Task<SessionEnd> Ended, Func<int> Connections) Open(ConnectionProfile profile, string password)
+    private static (Window Window, Task Connected, Task<SessionEnd> Ended, Func<int> Connections) Open(
+        ConnectionProfile profile, string password, GatewayAccount? gateway = null)
     {
         var connected = new TaskCompletionSource();
         var ended = new TaskCompletionSource<SessionEnd>();
-        var session = LocalSystem.CreateRdpSession(profile, password);
+        var session = LocalSystem.CreateRdpSession(profile, password, gateway);
         var connections = 0;
         session.Connected += () =>
         {

@@ -25,6 +25,7 @@
         <Button Classes="flat" Content="Exportar todo…" Click="OnExportAll" />
         <Button Classes="flat" Content="Opciones…" Click="OnOptions" />
         <Button x:Name="LockButton" Classes="flat" Content="Bloquear" Click="OnLock" ToolTip.Tip="Pedir la contraseña maestra para seguir; las sesiones no se cortan" />
+        <Button x:Name="BackupButton" IsVisible="False" Classes="flat" Foreground="IndianRed" Content="Sin copia de seguridad" Click="OnOptions" />
         <Button x:Name="UpdateButton" IsVisible="False" Classes="accent" Click="OnOpenUpdate" />
       </StackPanel>
 
@@ -61,6 +62,7 @@
                   <Panel.ContextMenu>
                     <ContextMenu>
                       <MenuItem Header="Conectar todas" Click="OnConnectCategory" />
+                      <MenuItem Header="Ejecutar un comando (SSH)…" Click="OnRunInCategory" IsVisible="{Binding HasSsh}" />
                       <MenuItem Header="Nueva conexión aquí…" Click="OnNewConnectionInCategory" />
                       <MenuItem Header="Usar una credencial en todas…" Click="OnShareCredential" />
                       <MenuItem Header="Cambiar nombre…" Click="OnRenameCategory" />
@@ -81,6 +83,7 @@
                     <ContextMenu>
                       <MenuItem Header="Conectar" Click="OnConnectNode" />
                       <MenuItem Header="Ficheros (SFTP)" Click="OnOpenFiles" IsVisible="{Binding IsSsh}" />
+                      <MenuItem Header="Ejecutar un comando…" Click="OnRunInConnection" IsVisible="{Binding IsSsh}" />
                       <MenuItem Header="Abrir otra consola" Click="OnOpenAnother" IsVisible="{Binding IsSsh}" />
                       <MenuItem Header="Encender (Wake-on-LAN)" Click="OnWake" IsVisible="{Binding CanWake}" />
                       <Separator />
@@ -107,6 +110,8 @@
         <DockPanel Grid.Column="2">
           <DockPanel x:Name="TabBar" DockPanel.Dock="Top" IsVisible="False">
             <Button x:Name="FullScreenButton" DockPanel.Dock="Right" Classes="flat" Content="Pantalla completa" Click="OnToggleFullScreen" />
+            <Button DockPanel.Dock="Right" Classes="flat" Content="Sacar a otra ventana" Click="OnDetach" />
+            <Button x:Name="CommandsButton" DockPanel.Dock="Right" Classes="flat" Content="Comandos" IsVisible="False" />
             <ListBox x:Name="Tabs" SelectionChanged="OnTabSelected" Background="Transparent"
                      ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Disabled">
               <ListBox.ItemsPanel>

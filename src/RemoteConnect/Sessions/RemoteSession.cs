@@ -45,8 +45,8 @@ internal static class SessionFocus
 }
 
 /// <summary>
-/// Cliente RDP del sistema incrustado como control nativo. No sobrevive a salir de la
-/// ventana, así que para ocultar una sesión sin cerrarla hay que usar <c>IsVisible</c>.
+/// Cliente RDP del sistema incrustado como control nativo. No sobrevive a estar fuera de una ventana: para ocultar una
+/// sesión sin cerrarla hay que usar <c>IsVisible</c>, y para llevarla a otra ventana, hacerlo sin soltar el hilo de la interfaz.
 /// </summary>
 public abstract class RdpSession : NativeControlHost, IRemoteSession
 {

@@ -2,9 +2,11 @@ namespace RemoteConnect.Core;
 
 /// <summary>Conexiones leídas de otro programa.</summary>
 /// <param name="Categories">Ya comprobadas, salvo que a las de SSH les puede faltar el usuario.</param>
+/// <param name="Credentials">Cuentas de las puertas de enlace.</param>
 /// <param name="Skipped">Lo que no se puede importar: de un tipo que no se admite o con datos no válidos.</param>
 /// <param name="Unreadable">Conexiones cuya contraseña no se ha podido descifrar.</param>
-public sealed record ForeignCollection(List<ExportedCategory> Categories, List<string> Skipped, List<string> Unreadable)
+public sealed record ForeignCollection(
+    List<ExportedCategory> Categories, List<ExportedCredential> Credentials, List<string> Skipped, List<string> Unreadable)
 {
     public int MissingUsers => Categories.Sum(c => c.Connections.Count(MissesUser));
 
@@ -16,7 +18,7 @@ public sealed record ForeignCollection(List<ExportedCategory> Categories, List<s
                 .Where(e => !MissesUser(e) || !string.IsNullOrWhiteSpace(sshUser))
                 .Select(e => MissesUser(e) ? e with { Connection = e.Connection with { UserName = sshUser! } } : e)]))
             .Where(c => c.Connections.Count > 0);
-        return new ExportedCollection([.. categories]);
+        return new ExportedCollection([.. categories], Credentials);
     }
 
     private static bool MissesUser(ExportedConnection exported) =>
@@ -30,6 +32,17 @@ public sealed record ForeignCollection(List<ExportedCategory> Categories, List<s
         public List<string> Skipped { get; } = [];
 
         public List<string> Unreadable { get; } = [];
+
+        private readonly List<ExportedCredential> _credentials = [];
+
+        /// <summary>Credencial compartida con esa cuenta; las iguales se reúnen en una.</summary>
+        public Guid AddCredential(string name, string userName, string? password)
+        {
+            var found = _credentials.Find(c => c.Credential.Name == name && c.Credential.UserName == userName && c.Password == password);
+            if (found is null)
+                _credentials.Add(found = new ExportedCredential(new Credential { Name = name, UserName = userName }, password));
+            return found.Credential.Id;
+        }
 
         public void Add(string category, ConnectionProfile connection, string? password = null)
         {
@@ -47,7 +60,7 @@ public sealed record ForeignCollection(List<ExportedCategory> Categories, List<s
             target.Connections.Add(new ExportedConnection(connection, password));
         }
 
-        public ForeignCollection Build() => new(_categories, Skipped, Unreadable);
+        public ForeignCollection Build() => new(_categories, _credentials, Skipped, Unreadable);
     }
 
     /// <summary>Separa <c>equipo:puerto</c>, también con IPv6 entre corchetes.</summary>

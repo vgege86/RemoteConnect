@@ -21,8 +21,17 @@ public sealed class ConnectionStore
     /// <summary>Credenciales que comparten varias conexiones.</summary>
     public List<Credential> Credentials { get; }
 
+    /// <summary>Comandos para las consolas SSH.</summary>
+    public List<SavedCommand> Commands { get; private init; } = [];
+
+    /// <summary>Copia de seguridad automática, si está activada.</summary>
+    public BackupSettings? Backup { get; set; }
+
     /// <summary>Datos de la contraseña maestra, si la hay; los gestiona <see cref="SecretVault"/>.</summary>
     public MasterKey? Master { get; internal set; }
+
+    /// <summary>Última vez que se guardó en disco.</summary>
+    public DateTime? LastSaved => File.Exists(_path) ? File.GetLastWriteTime(_path) : null;
 
     public static string BackupPath(string path) => path + ".bak";
 
@@ -45,12 +54,15 @@ public sealed class ConnectionStore
 
         // El deserializador garantiza las propiedades no nulas, pero no los elementos de las listas.
         if (file is null || file.Categories.Exists(c => c is null || c.Connections.Exists(e => e is null))
-            || file.Credentials?.Exists(c => c is null) == true)
+            || file.Credentials?.Exists(c => c is null) == true || file.Commands?.Exists(c => c is null) == true)
             throw new InvalidDataException("El fichero de conexiones está dañado.");
         if (file.Version > CurrentVersion)
             throw new InvalidDataException("El fichero de conexiones es de una versión más reciente de RemoteConnect.");
 
-        return new ConnectionStore(path, file.Categories, file.Credentials ?? []) { Master = file.Master };
+        return new ConnectionStore(path, file.Categories, file.Credentials ?? []) 
+        {
+            Master = file.Master, Commands = file.Commands ?? [], Backup = file.Backup,
+        };
     }
 
     /// <summary>Guarda de forma atómica y conserva la versión anterior como <c>.bak</c>.</summary>
@@ -65,7 +77,7 @@ public sealed class ConnectionStore
             options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
         using (var stream = new FileStream(temp, options))
         {
-            JsonSerializer.Serialize(stream, new StoreFile(CurrentVersion, Categories, Credentials, Master), JsonDefaults.Options);
+            JsonSerializer.Serialize(stream, new StoreFile(CurrentVersion, Categories, Credentials, Master, Commands, Backup), JsonDefaults.Options);
             stream.Flush(flushToDisk: true);
         }
 
@@ -129,7 +141,7 @@ public sealed class ConnectionStore
     }
 
     public IEnumerable<ConnectionProfile> GetCredentialUsers(Guid credentialId) =>
-        Categories.SelectMany(c => c.Connections).Where(c => c.CredentialId == credentialId);
+        Categories.SelectMany(c => c.Connections).Where(c => c.CredentialId == credentialId || c.GatewayCredentialId == credentialId);
 
     /// <summary>La conexión con el usuario y la contraseña que le tocan, sean suyos o de una credencial compartida.</summary>
     /// <exception cref="InvalidDataException">La credencial ya no existe o le falta el usuario que necesita SSH.</exception>
@@ -193,5 +205,7 @@ public sealed class ConnectionStore
         return false;
     }
 
-    private sealed record StoreFile(int Version, List<Category> Categories, List<Credential>? Credentials = null, MasterKey? Master = null);
+    private sealed record StoreFile(
+        int Version, List<Category> Categories, List<Credential>? Credentials = null, MasterKey? Master = null,
+        List<SavedCommand>? Commands = null, BackupSettings? Backup = null);
 }

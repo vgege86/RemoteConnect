@@ -43,8 +43,10 @@ public sealed partial class MainWindow
             return;
         SaveNotes();
         // Un diálogo abierto podría dejar a la vista una contraseña.
-        foreach (var dialog in OwnedWindows.ToList())
+        foreach (var dialog in OwnedWindows.Concat(_detached.SelectMany(w => w.OwnedWindows)).ToList())
             CloseWithChildren(dialog);
+        foreach (var window in _detached)
+            window.IsLocked = true;
 
         _unlock = new UnlockPanel(_vault, "Desbloquear") { Width = 380, VerticalAlignment = VerticalAlignment.Center };
         _unlock.Unlocked += Unlock;
@@ -61,6 +63,8 @@ public sealed partial class MainWindow
         LockArea.IsVisible = false;
         LockArea.Child = _unlock = null;
         Main.IsVisible = true;
+        foreach (var window in _detached)
+            window.IsLocked = false;
         // Cuando la sesión vuelva a estar a la vista.
         DispatcherTimer.RunOnce(() => (Tabs.SelectedItem as SessionTab)?.Focus(), TimeSpan.FromMilliseconds(400));
         _ = CheckHostsAsync();

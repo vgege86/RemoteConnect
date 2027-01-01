@@ -23,6 +23,7 @@ public sealed class SessionTab(ConnectionProfile connection, bool files, Session
 {
     private IRemoteSession? _session;
     private string? _password;
+    private GatewayAccount? _gateway;
     private SshTunnel? _tunnel;
     private CancellationTokenSource? _opening;
 
@@ -59,8 +60,12 @@ public sealed class SessionTab(ConnectionProfile connection, bool files, Session
             field = value;
             Notify();
             Notify(nameof(StateBrush));
+            Notify(nameof(AcceptsCommands));
         }
     }
+
+    /// <summary>Es una consola conectada.</summary>
+    public bool AcceptsCommands => State == SessionState.Connected && _session is SshSession;
 
     public IBrush StateBrush => State switch
     {
@@ -70,10 +75,12 @@ public sealed class SessionTab(ConnectionProfile connection, bool files, Session
     };
 
     /// <param name="password"><c>null</c> si no está guardada: la sesión la pide si el servidor la exige.</param>
-    public void Start(ConnectionProfile connection, string? password)
+    /// <param name="gateway">Cuenta para la puerta de enlace, si la conexión usa una.</param>
+    public void Start(ConnectionProfile connection, string? password, GatewayAccount? gateway = null)
     {
         Stop();
         _password = password;
+        _gateway = gateway;
         Connection = connection;
         Notify(nameof(Title));
         Notify(nameof(ToolTip));
@@ -126,7 +133,7 @@ public sealed class SessionTab(ConnectionProfile connection, bool files, Session
             ConnectionProtocol.Vnc => new VncSession(Connection, _password, services, endpoint),
             ConnectionProtocol.Ssh when files => new SftpSession(new SshConnector(Connection, _password, services, endpoint)),
             ConnectionProtocol.Ssh => new SshSession(new SshConnector(Connection, _password, services, endpoint)),
-            _ => LocalSystem.CreateRdpSession(Connection with { Host = endpoint.Host, Port = endpoint.Port }, _password ?? ""),
+            _ => LocalSystem.CreateRdpSession(Connection with { Host = endpoint.Host, Port = endpoint.Port }, _password ?? "", _gateway),
         };
         session.Connected += () =>
         {
@@ -155,6 +162,8 @@ public sealed class SessionTab(ConnectionProfile connection, bool files, Session
         State = SessionState.Disconnected;
     }
 
+    public void Run(SavedCommand command) => (_session as SshSession)?.Run(command.Text);
+
     public void Focus()
     {
         if (_session?.View.CanTakeFocus() == true)
@@ -168,6 +177,15 @@ public sealed class SessionTab(ConnectionProfile connection, bool files, Session
             end = end with
             {
                 Message = $"{end.Message}\n\nComprueba que se puede llegar a {Connection.Address} desde el servidor SSH «{tunnel.LastGateway}».",
+            };
+        }
+
+        // FreeRDP no distingue si lo que falla es la puerta de enlace o el equipo.
+        if (end.Message is not null && Connection.UsesGateway && State != SessionState.Connected)
+        {
+            end = end with
+            {
+                Message = $"{end.Message}\n\nLa conexión pasa por la puerta de enlace «{Connection.GatewayHost}»: comprueba también su dirección, su puerto y su cuenta.",
             };
         }
 
@@ -195,7 +213,7 @@ public sealed class SessionTab(ConnectionProfile connection, bool files, Session
                     return;
                 }
 
-                Start(Connection, _password);
+                Start(Connection, _password, _gateway);
             });
         }
         else

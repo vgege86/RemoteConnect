@@ -85,6 +85,24 @@ public class ForeignImportTests : TempFolderTest
         Assert.Equal(["a"], read.Unreadable);
     }
 
+    [Fact]
+    public void Reads_mremote_gateways_and_their_accounts()
+    {
+        var read = MRemoteFile.Read(MRemote($"""
+            <Node Name="a" Type="Connection" Hostname="a" Protocol="RDP" Port="3389" RDGatewayUsageMethod="Always" RDGatewayHostname="gw:8443"
+              RDGatewayUseConnectionCredentials="No" RDGatewayUsername="puerta" RDGatewayDomain="CORP" RDGatewayPassword="{Encrypt("clave", "mR3m")}" />
+            <Node Name="b" Type="Connection" Hostname="b" Protocol="RDP" Port="3389" RDGatewayUsageMethod="Detect" RDGatewayHostname="gw"
+              RDGatewayUseConnectionCredentials="Yes" RDGatewayUsername="puerta" />
+            <Node Name="c" Type="Connection" Hostname="c" Protocol="RDP" Port="3389" RDGatewayUsageMethod="Never" RDGatewayHostname="gw" />
+            """), null).Complete(null);
+        var all = read.Categories[0].Connections.ConvertAll(c => c.Connection);
+        var (credential, password) = Assert.Single(read.Credentials!);
+        Assert.Equal((@"CORP\puerta", "clave"), (credential.UserName, password));
+        Assert.Equal(("gw", 8443, credential.Id), (all[0].GatewayHost, all[0].GatewayPort, all[0].GatewayCredentialId));
+        Assert.Equal(("gw", 443, null), (all[1].GatewayHost, all[1].GatewayPort, all[1].GatewayCredentialId));
+        Assert.Equal("", all[2].GatewayHost);
+    }
+
     [Theory]
     [InlineData("<otro/>")]
     [InlineData("{}")]
@@ -102,13 +120,16 @@ public class ForeignImportTests : TempFolderTest
             ("c.rdp", "full address:s:srv\nserver port:i:4000"),
             ("vacío.rdp", "x"),
             ("puerta.rdp", "full address:s:srv\ngatewayhostname:s:gw\ngatewayusagemethod:i:1"),
+            ("directa.rdp", "full address:s:srv\ngatewayhostname:s:gw\ngatewayusagemethod:i:4"),
         ]);
         var all = Assert.Single(read.Categories).Connections.ConvertAll(c => c.Connection);
         Assert.Equal(("Servidor 1", "10.0.0.5", 3390, @"CORP\ana", true, false), (all[0].Name, all[0].Host, all[0].Port, all[0].UserName, all[0].SharePrinters, all[0].ShareClipboard));
         Assert.Equal([@"C:\", @"D:\"], all[0].SharedFolders);
         Assert.Equal(("::1", 3391, @"X\ana", DriveSharing.All), (all[1].Host, all[1].Port, all[1].UserName, all[1].DriveSharing));
         Assert.Equal(("srv", 4000, DriveSharing.None), (all[2].Host, all[2].Port, all[2].DriveSharing));
-        Assert.Equal(["vacío", "puerta"], read.Skipped.Select(s => s.Split(':')[0]));
+        Assert.Equal(("gw", 443), (all[3].GatewayHost, all[3].GatewayPort));
+        Assert.Equal("", all[4].GatewayHost);
+        Assert.Equal(["vacío"], read.Skipped.Select(s => s.Split(':')[0]));
     }
 
     [Fact]

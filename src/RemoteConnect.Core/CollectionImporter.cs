@@ -58,6 +58,16 @@ public static class CollectionImporter
                 TunnelId = imported.TunnelId is { } tunnel ? ids.GetValueOrDefault(tunnel, tunnel) : null,
             };
 
+            // Como con la contraseña: la cuenta guardada para la puerta de enlace solo se conserva si sigue siendo la misma.
+            if (incoming.GatewayCredentialId is { } gateway)
+            {
+                incoming = incoming with
+                {
+                    GatewayCredentialId = string.IsNullOrEmpty(credentials[gateway].Password)
+                        && current?.GatewayCredentialId is { } known && incoming.HasSameGateway(current) ? known : ImportCredential(gateway),
+                };
+            }
+
             var shared = imported.CredentialId is { } id ? credentials[id] : null;
             if (current is null)
             {
@@ -79,16 +89,31 @@ public static class CollectionImporter
             replaced++;
         }
 
+        foreach (var command in collection.Commands ?? [])
+            AddCommand(store, command);
+
         return new ImportResult(added, replaced, skipped);
 
-        ConnectionProfile WithSharedCredential(ConnectionProfile connection)
+        ConnectionProfile WithSharedCredential(ConnectionProfile connection) =>
+            connection.CredentialId is { } id ? connection with { CredentialId = ImportCredential(id) } : connection;
+
+        Guid ImportCredential(Guid id)
         {
-            if (connection.CredentialId is not { } id)
-                return connection;
             if (!credentialIds.TryGetValue(id, out var local))
                 credentialIds[id] = local = AddCredential(store, credentials[id], protector);
-            return connection with { CredentialId = local };
+            return local;
         }
+    }
+
+    /// <summary>Los que ya están, aunque tengan otro nombre, no se repiten: uno con el mismo nombre y otro texto se añade con un número.</summary>
+    private static void AddCommand(ConnectionStore store, SavedCommand command)
+    {
+        if (store.Commands.Exists(c => c.Text == command.Text))
+            return;
+        var name = command.Name;
+        for (var i = 2; store.Commands.Exists(c => SameName(c.Name, name)); i++)
+            name = $"{command.Name} ({i})";
+        store.Commands.Add(command with { Id = Guid.NewGuid(), Name = name });
     }
 
     /// <summary>

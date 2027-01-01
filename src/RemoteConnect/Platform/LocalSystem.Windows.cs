@@ -17,8 +17,8 @@ internal static partial class LocalSystem
 
     public static ISecretProtector CreateProtector(string dataFolder) => new DpapiProtector();
 
-    public static RdpSession CreateRdpSession(ConnectionProfile connection, string password) =>
-        new MstscSession(connection, password);
+    public static RdpSession CreateRdpSession(ConnectionProfile connection, string password, GatewayAccount? gateway = null) =>
+        new MstscSession(connection, password, gateway);
 
     /// <summary>El control de Escritorio remoto puede conservar el teclado aunque se oculte.</summary>
     public static void TakeKeyboardFocus(Window window)

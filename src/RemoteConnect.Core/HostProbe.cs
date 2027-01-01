@@ -22,8 +22,8 @@ public static class HostProbe
     /// </summary>
     public static async Task<HostStatus> CheckAsync(ConnectionProfile connection)
     {
-        // Lo que hay tras un túnel solo se ve desde el servidor SSH.
-        if (connection.TunnelId is not null)
+        // Lo que hay tras un túnel o una puerta de enlace no se ve desde aquí.
+        if (connection.TunnelId is not null || connection.UsesGateway)
             return HostStatus.Unknown;
         if (connection.Protocol == ConnectionProtocol.Rdp)
             return await CanConnectAsync(connection.Host, connection.Port) ? HostStatus.Online : HostStatus.Offline;
