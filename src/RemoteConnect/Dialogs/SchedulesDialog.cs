@@ -176,7 +176,7 @@ internal sealed class SchedulesDialog : Window
             {
                 { IsRunning: true } => ("comprobando…", Brushes.Orange),
                 { LastRun: null } or null => (selected.Enabled ? "pendiente" : "sin comprobar", Brushes.Gray),
-                { Failed: null } => ("sin conexión; se repite en un minuto", Brushes.Orange),
+                { IsRetrying: true } => ("sin conexión; se repite en un minuto", Brushes.Orange),
                 { Failed: true } => (status.Paused ? "falla; en pausa hasta «Comprobar ahora»" : "falla", Brushes.IndianRed),
                 _ => ("correcto", (IBrush)Brushes.LimeGreen),
             };

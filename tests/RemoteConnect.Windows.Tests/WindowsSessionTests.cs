@@ -282,7 +282,8 @@ public class WindowsSessionTests
         async Task CheckAsync(bool firstVisible, bool secondVisible)
         {
             await Task.Delay(2500);
-            Assert.Equal((SessionState.Connected, SessionState.Connected), (first.State, second.State));
+            foreach (var session in new[] { first, second })
+                Assert.True(session.State == SessionState.Connected, $"{session.Title}: {session.State} {GetMessage(session)}");
             Assert.Equal((firstVisible, secondVisible), (first.View.IsVisible, second.View.IsVisible));
         }
     });
@@ -294,6 +295,9 @@ public class WindowsSessionTests
         Assert.True(window.IsVisible && window.Bounds is { Width: > 100, Height: > 50 }, window.GetType().Name);
         window.Close();
     }
+
+    private static string GetMessage(SessionTab tab) =>
+        string.Join(' ', tab.View.GetLogicalDescendants().OfType<SelectableTextBlock>().Select(t => t.Text));
 
     private static async Task ConnectAsync(SessionTab tab, string password, bool hidden = false)
     {
@@ -307,8 +311,7 @@ public class WindowsSessionTests
         // Un momento más, por si se corta nada más conectar o al mostrarla.
         tab.View.IsVisible = true;
         await Task.Delay(2000);
-        var message = string.Join(' ', tab.View.GetLogicalDescendants().OfType<SelectableTextBlock>().Select(t => t.Text));
-        Assert.True(tab.State == SessionState.Connected, $"{tab.Title}: {tab.State} {message}");
+        Assert.True(tab.State == SessionState.Connected, $"{tab.Title}: {tab.State} {GetMessage(tab)}");
         tab.Stop();
         window.Close();
     }

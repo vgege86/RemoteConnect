@@ -18,6 +18,9 @@ public sealed class ScheduleStatus
 
     public bool IsRunning { get; internal set; }
 
+    /// <summary>No se ha podido llegar al servidor, y se va a repetir antes de darlo por fallo.</summary>
+    public bool IsRetrying => NetworkFailures > 0 && Failed != true;
+
     internal DateTime NextRun { get; set; }
 
     internal int NetworkFailures { get; set; }
