@@ -82,6 +82,7 @@ public static class MRemoteFile
                 "RDP" => ConnectionProtocol.Rdp,
                 "VNC" => ConnectionProtocol.Vnc,
                 "SSH1" or "SSH2" => ConnectionProtocol.Ssh,
+                "HTTP" or "HTTPS" => ConnectionProtocol.Web,
                 _ => null,
             };
             if (protocol is null)
@@ -97,7 +98,7 @@ public static class MRemoteFile
                 ? ForeignCollection.SplitAddress(Get(node, "RDGatewayHostname")) : ("", null);
             var gatewayUser = gateway.Length > 0 && Get(node, "RDGatewayUseConnectionCredentials") == "No" ? Get(node, "RDGatewayUsername") : "";
             var mac = Get(node, "MacAddress");
-            result.Add(category, new ConnectionProfile
+            var connection = new ConnectionProfile
             {
                 Protocol = protocol.Value,
                 Name = name,
@@ -119,7 +120,17 @@ public static class MRemoteFile
                 DriveSharing = IsTrue(Get(node, "RedirectDiskDrives")) || Get(node, "RedirectDiskDrives") is "All" ? DriveSharing.All : DriveSharing.None,
                 ViewOnly = protocol == ConnectionProtocol.Vnc && IsTrue(Get(node, "VNCViewOnly")),
                 MacAddress = WakeOnLan.ParseMac(mac) is null ? "" : mac,
-            }, secret);
+            };
+            if (protocol == ConnectionProtocol.Web)
+            {
+                // El equipo puede ser solo un nombre o una dirección completa, y entonces trae su propio puerto.
+                var host = connection.Host;
+                var address = host.Contains("://", StringComparison.Ordinal) ? host
+                    : $"{type.ToLowerInvariant()}://{host}{(host.Contains(':') || !int.TryParse(Get(node, "Port"), out _) ? "" : $":{connection.Port}")}";
+                connection = connection.WithWebAddress(address) ?? connection;
+            }
+
+            result.Add(category, connection, secret);
         }
 
         string? GetPassword(XElement node, string attribute, string name)

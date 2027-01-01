@@ -38,6 +38,7 @@ public class ForeignImportTests : TempFolderTest
         </Node>
         <Node Name="suelta" Type="Connection" Hostname="pc" Protocol="VNC" Port="5901" Username="ignorado" Password="" />
         <Node Name="router" Type="Connection" Hostname="10.0.0.254" Protocol="HTTPS" Port="443" />
+        <Node Name="antigua" Type="Connection" Hostname="10.0.0.9" Protocol="Telnet" Port="23" />
         <Node Name="rota" Type="Connection" Hostname="no válido!" Protocol="RDP" Port="3389" />
         """;
 
@@ -52,7 +53,8 @@ public class ForeignImportTests : TempFolderTest
         Assert.Equal(("root", "s3creta ñ"), (read.Categories[1].Connections[0].Connection.UserName, read.Categories[1].Connections[0].Password));
         var vnc = read.Categories[2].Connections[0];
         Assert.Equal((ConnectionProtocol.Vnc, 5901, "", null), (vnc.Connection.Protocol, vnc.Connection.Port, vnc.Connection.UserName, vnc.Password));
-        Assert.Equal(["router", "rota"], read.Skipped.Select(s => s.Split(':')[0]));
+        Assert.Equal("https://10.0.0.254", read.Categories[2].Connections[1].Connection.Address);
+        Assert.Equal(["antigua", "rota"], read.Skipped.Select(s => s.Split(':')[0]));
         Assert.Empty(read.Unreadable);
     }
 

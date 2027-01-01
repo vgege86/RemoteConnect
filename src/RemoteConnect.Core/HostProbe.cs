@@ -17,7 +17,7 @@ public static class HostProbe
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(3);
 
     /// <summary>
-    /// RDP se comprueba en su puerto, porque Windows no suele contestar al ping. Con SSH y VNC solo se hace ping: los
+    /// RDP y las webs se comprueban en su puerto: Windows, por ejemplo, no suele contestar al ping. Con SSH y VNC solo se hace ping: los
     /// servidores apuntan cada conexión sin terminar como un intento fallido y pueden acabar bloqueando este equipo.
     /// </summary>
     public static async Task<HostStatus> CheckAsync(ConnectionProfile connection)
@@ -25,7 +25,7 @@ public static class HostProbe
         // Lo que hay tras un túnel o una puerta de enlace no se ve desde aquí.
         if (connection.TunnelId is not null || connection.UsesGateway)
             return HostStatus.Unknown;
-        if (connection.Protocol == ConnectionProtocol.Rdp)
+        if (connection.Protocol is ConnectionProtocol.Rdp or ConnectionProtocol.Web)
             return await CanConnectAsync(connection.Host, connection.Port) ? HostStatus.Online : HostStatus.Offline;
         // Muchos cortafuegos descartan el ping: que no conteste no significa que esté apagado.
         return await AnswersPingAsync(connection.Host) ? HostStatus.Online : HostStatus.Unknown;
