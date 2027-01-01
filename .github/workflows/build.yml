@@ -53,6 +53,11 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          foreach ($s in 'dddd', 'gddd', 'dxdxd', 'dgd', 'rxdd', 'rmxdd', 'drxdrxd', 'drmxdd') {
+            $env:RC_DIAG = $s
+            dotnet test tests/RemoteConnect.Windows.Tests --filter Diagnose --logger "console;verbosity=detailed" | Select-String DIAG, FAIL, Message
+          }
+          exit 1
           dotnet test tests/RemoteConnect.Windows.Tests --logger "console;verbosity=detailed" 2>&1 | Tee-Object -Variable output
           if ($LASTEXITCODE -ne 0) {
             $detail = ($output | Select-String -Pattern 'error|Assert' -Context 0,3 | Select-Object -First 8 | Out-String)

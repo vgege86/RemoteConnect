@@ -97,7 +97,7 @@ internal sealed class MstscSession : RdpSession
         }
         catch (Exception ex)
         {
-            RaiseEnded(new SessionEnd($"No se ha podido iniciar la conexión: {ex.Message}"));
+            RaiseEnded(new SessionEnd($"No se ha podido iniciar la conexión: {(Environment.GetEnvironmentVariable("RC_DIAG") is null ? ex.Message : ex.ToString())}"));
         }
     }
 
