@@ -27,6 +27,15 @@ public sealed class SessionTab(ConnectionProfile connection, bool files, Session
     private SshTunnel? _tunnel;
     private CancellationTokenSource? _opening;
 
+    /// <summary>Se ha tenido que preguntar algo al usuario: al reconectar habría que volver a hacerlo.</summary>
+    private bool _askedUser;
+
+    /// <summary>Intentos seguidos de recuperar una consola cortada.</summary>
+    private int _retries;
+
+    /// <summary>Espera antes de cada intento de reconectar; en total, unos diez minutos, lo que puede tardar en reiniciarse un servidor.</summary>
+    private static readonly int[] RetrySeconds = [2, 5, 10, 15, 30, 30, 30, 60, 60, 60, 60, 60, 60, 60, 60];
+
     public event PropertyChangedEventHandler? PropertyChanged;
 
     /// <summary>La sesión terminó con normalidad o el usuario quiere cerrarla.</summary>
@@ -50,7 +59,7 @@ public sealed class SessionTab(ConnectionProfile connection, bool files, Session
         ? Connection.Address
         : $"{Connection.Address}\n{Connection.Description}";
 
-    public Panel View { get; } = new() { Background = Brushes.Black, IsVisible = false };
+    public SessionView View => field ??= new SessionView(this);
 
     public SessionState State
     {
@@ -65,7 +74,21 @@ public sealed class SessionTab(ConnectionProfile connection, bool files, Session
     }
 
     /// <summary>Es una consola conectada.</summary>
-    public bool AcceptsCommands => State == SessionState.Connected && _session is SshSession;
+    public bool AcceptsCommands => State == SessionState.Connected && Console is not null;
+
+    /// <summary>La consola SSH, si es lo que muestra.</summary>
+    internal SshSession? Console => _session as SshSession;
+
+    /// <summary>Lo que muestra, para el registro de accesos.</summary>
+    public string Kind => ShowsFiles ? "Ficheros" : Connection.Protocol.ToString().ToUpperInvariant();
+
+    /// <summary>Ficheros del servidor que se están editando en este equipo.</summary>
+    public IReadOnlyList<string> EditedFiles => (_session as SftpSession)?.EditedFiles ?? [];
+
+    /// <summary>Rutas en este equipo de los que tienen cambios que no se han subido.</summary>
+    public IReadOnlyList<string> UnsentEdits => (_session as SftpSession)?.UnsentEdits ?? [];
+
+    public bool HasNativeFocus => _session?.HasNativeFocus == true;
 
     public IBrush StateBrush => State switch
     {
@@ -79,6 +102,7 @@ public sealed class SessionTab(ConnectionProfile connection, bool files, Session
     public void Start(ConnectionProfile connection, string? password, GatewayAccount? gateway = null)
     {
         Stop();
+        _askedUser = false;
         _password = password;
         _gateway = gateway;
         Connection = connection;
@@ -95,28 +119,22 @@ public sealed class SessionTab(ConnectionProfile connection, bool files, Session
     private async Task StartThroughTunnelAsync()
     {
         var cancellation = _opening = new CancellationTokenSource();
-        View.Children.Add(new TextBlock
+        View.Body.Children.Add(new TextBlock
         {
             Text = "Abriendo el túnel SSH…", Foreground = Brushes.White,
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
         });
         try
         {
-            var tunnel = await SshTunnel.OpenAsync(Connection, services, cancellation.Token);
+            var tunnel = await SshTunnel.OpenAsync(Connection, WatchQuestions(), cancellation.Token);
             if (cancellation.IsCancellationRequested)
             {
                 tunnel.Dispose();
                 return;
             }
 
-            _tunnel = tunnel;
-            // Sin esto, los clientes de RDP se quedarían un buen rato intentando reconectar.
-            tunnel.Lost += reason => Dispatcher.UIThread.Post(() =>
-            {
-                if (_tunnel == tunnel)
-                    OnEnded(new SessionEnd(reason));
-            });
-            View.Children.Clear();
+            UseTunnel(tunnel);
+            View.Body.Children.Clear();
             StartSession(tunnel.LocalEndpoint);
         }
         catch (SessionException ex)
@@ -126,29 +144,54 @@ public sealed class SessionTab(ConnectionProfile connection, bool files, Session
         }
     }
 
+    private void UseTunnel(SshTunnel tunnel)
+    {
+        _tunnel = tunnel;
+        // Sin esto, los clientes de RDP se quedarían un buen rato intentando reconectar.
+        tunnel.Lost += reason => Dispatcher.UIThread.Post(() =>
+        {
+            if (_tunnel == tunnel)
+                OnEnded(new SessionEnd(reason, Transient: true));
+        });
+    }
+
+    private SessionServices WatchQuestions() => services with
+    {
+        AskSecret = (title, label) =>
+        {
+            _askedUser = true;
+            return services.AskSecret(title, label);
+        },
+    };
+
+    private SshConnector CreateConnector(Endpoint endpoint) => new(Connection, _password, WatchQuestions(), endpoint);
+
     private void StartSession(Endpoint endpoint)
     {
         IRemoteSession session = Connection.Protocol switch
         {
             ConnectionProtocol.Vnc => new VncSession(Connection, _password, services, endpoint),
-            ConnectionProtocol.Ssh when files => new SftpSession(new SshConnector(Connection, _password, services, endpoint)),
-            ConnectionProtocol.Ssh => new SshSession(new SshConnector(Connection, _password, services, endpoint)),
+            ConnectionProtocol.Ssh when files => new SftpSession(CreateConnector(endpoint), services.GetEditor),
+            ConnectionProtocol.Ssh => new SshSession(CreateConnector(endpoint), services.Console),
+            ConnectionProtocol.Web => new WebSession(Connection, _password, endpoint),
             _ => LocalSystem.CreateRdpSession(Connection with { Host = endpoint.Host, Port = endpoint.Port }, _password ?? "", _gateway),
         };
         session.Connected += () =>
         {
+            _retries = 0;
             State = SessionState.Connected;
             Focus();
         };
         session.Ended += OnEnded;
         _session = session;
-        View.Children.Add(session.View);
+        View.Body.Children.Add(session.View);
     }
 
     public void Stop()
     {
         _opening?.Cancel();
         _opening = null;
+        _retries = 0;
         if (_session is not null)
         {
             _session.Ended -= OnEnded;
@@ -158,7 +201,7 @@ public sealed class SessionTab(ConnectionProfile connection, bool files, Session
         _session = null;
         _tunnel?.Dispose();
         _tunnel = null;
-        View.Children.Clear();
+        View.Body.Children.Clear();
         State = SessionState.Disconnected;
     }
 
@@ -170,8 +213,76 @@ public sealed class SessionTab(ConnectionProfile connection, bool files, Session
             _session.FocusRemote();
     }
 
+    /// <summary>
+    /// Solo las consolas, que conservan su texto, y si no hace falta preguntar nada: el usuario puede no estar delante.
+    /// Un fallo que no sea de red no se reintenta, para no acabar bloqueando la cuenta.
+    /// </summary>
+    private bool CanRetry(SessionEnd end)
+    {
+        if (!end.Transient || Console is null || _askedUser || !services.ReconnectConsoles()
+            || _retries >= RetrySeconds.Length || (State != SessionState.Connected && _retries == 0))
+            return false;
+        try
+        {
+            return Connection.TunnelId is null
+                || services.GetTunnelPath(Connection).All(c => c.ProtectedPassword is not null || c.PrivateKeyPath.Length > 0);
+        }
+        catch (InvalidDataException)
+        {
+            return false;
+        }
+    }
+
+    private async Task RetryAsync(SshSession console)
+    {
+        var cancellation = _opening = new CancellationTokenSource();
+        console.Abandon();
+        _tunnel?.Dispose();
+        _tunnel = null;
+        var delay = TimeSpan.FromSeconds(RetrySeconds[_retries]);
+        console.ShowNotice(_retries++ == 0
+            ? $"[{DateTime.Now:t}] Se ha cortado la conexión. Reconectando en {delay.TotalSeconds} s…"
+            : $"[{DateTime.Now:t}] Todavía no se puede. Otro intento en {delay.TotalSeconds} s…");
+        State = SessionState.Connecting;
+        try
+        {
+            await Task.Delay(delay, cancellation.Token);
+            var endpoint = new Endpoint(Connection.Host, Connection.Port);
+            if (Connection.TunnelId is not null)
+            {
+                var tunnel = await SshTunnel.OpenAsync(Connection, WatchQuestions(), cancellation.Token);
+                if (cancellation.IsCancellationRequested)
+                {
+                    tunnel.Dispose();
+                    return;
+                }
+
+                UseTunnel(tunnel);
+                endpoint = tunnel.LocalEndpoint;
+            }
+
+            console.Restart(CreateConnector(endpoint));
+        }
+        catch (OperationCanceledException)
+        {
+            // Se ha cerrado la pestaña o se ha vuelto a conectar a mano.
+        }
+        catch (SessionException ex)
+        {
+            if (!cancellation.IsCancellationRequested)
+                OnEnded(ex.End);
+        }
+    }
+
     private void OnEnded(SessionEnd end)
     {
+        if (CanRetry(end))
+        {
+            _ = RetryAsync(Console!);
+            return;
+        }
+
+        _retries = 0;
         if (end.Unreachable && _tunnel is { } tunnel)
         {
             end = end with
@@ -193,7 +304,7 @@ public sealed class SessionTab(ConnectionProfile connection, bool files, Session
         if (end.Message is null)
             CloseRequested?.Invoke(this);
         else
-            View.Children.Add(BuildMessage(end));
+            View.Body.Children.Add(BuildMessage(end));
     }
 
     private StackPanel BuildMessage(SessionEnd end)

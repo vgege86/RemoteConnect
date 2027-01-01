@@ -32,7 +32,7 @@ internal static class RemoteCommand
         catch (Exception ex) when (ex is not OperationCanceledException && SshConnector.IsExpected(ex))
         {
             cancellation.ThrowIfCancellationRequested();
-            throw new SessionException(new SessionEnd($"Se ha cortado la conexión: {ex.Message}"));
+            throw new SessionException(new SessionEnd($"Se ha cortado la conexión: {ex.Message}", Transient: SshConnector.IsNetworkProblem(ex)));
         }
     }
 

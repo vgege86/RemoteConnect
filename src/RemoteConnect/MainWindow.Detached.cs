@@ -38,10 +38,18 @@ public sealed partial class MainWindow
     {
         var window = new SessionWindow(tab);
         SetCommandsMenu(window.CommandsButton, () => tab);
+        SetConsoleMenu(window.ConsoleButton, () => tab);
         window.ReturnRequested += () => Attach(window);
         window.UnlockRequested += BringToFront;
-        window.Closing += (_, _) =>
+        window.Closing += (_, e) =>
         {
+            if (!_closing && tab.EditedFiles.Count > 0 && e.CloseReason != WindowCloseReason.OSShutdown)
+            {
+                e.Cancel = true;
+                Close(tab);
+                return;
+            }
+
             if (_detached.Remove(window))
                 tab.Stop();
         };
@@ -50,7 +58,7 @@ public sealed partial class MainWindow
         // El control nativo se destruye si se queda sin ventana al terminar este paso.
         SessionArea.Children.Remove(tab.View);
         window.Host.Children.Add(tab.View);
-        tab.View.IsVisible = true;
+        (tab.View.IsVisible, tab.View.IsActive, tab.View.ShowsHeader) = (true, true, false);
         _detached.Add(window);
         RemoveTab(_sessions.IndexOf(tab));
         FocusLater(tab);

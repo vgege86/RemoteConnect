@@ -32,6 +32,7 @@ internal sealed partial class SftpSession : UserControl, IRemoteSession
     private const int MaxNamesShown = 8;
 
     private readonly SshConnector _connector;
+    private readonly Func<string> _getEditor;
     private readonly CancellationTokenSource _closing = new();
     private readonly TaskCompletionSource<SessionEnd> _finished = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private SftpClient? _client;
@@ -40,10 +41,13 @@ internal sealed partial class SftpSession : UserControl, IRemoteSession
     private bool _started;
     private bool _ended;
 
-    public SftpSession(SshConnector connector)
+    /// <param name="getEditor">Programa con el que editar; vacío para el del sistema.</param>
+    public SftpSession(SshConnector connector, Func<string> getEditor)
     {
         _connector = connector;
+        _getEditor = getEditor;
         InitializeComponent();
+        _editTimer.Tick += OnEditTick;
         List.AddHandler(DragDrop.DragOverEvent, (_, e) =>
             e.DragEffects = _operation is null && e.DataTransfer.Contains(DataFormat.File) ? DragDropEffects.Copy : DragDropEffects.None);
         List.AddHandler(DragDrop.DropEvent, async (_, e) =>
@@ -68,6 +72,7 @@ internal sealed partial class SftpSession : UserControl, IRemoteSession
         _ended = true;
         _closing.Cancel();
         _finished.TrySetResult(new SessionEnd(null));
+        EndEdits(keepAll: false);
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -103,6 +108,8 @@ internal sealed partial class SftpSession : UserControl, IRemoteSession
         _client = null;
         if (_ended)
             return;
+        if (EndEdits(keepAll: true) is { Count: > 0 } edits)
+            end = end with { Message = $"{end.Message}\n\nLo que estabas editando ya no se sube. Sigue en este equipo:\n{Summarize(edits)}" };
         Disconnect();
         Ended?.Invoke(end);
     }
@@ -156,6 +163,7 @@ internal sealed partial class SftpSession : UserControl, IRemoteSession
         var count = List.SelectedItems?.Count ?? 0;
         DownloadButton.IsEnabled = DeleteButton.IsEnabled = count > 0;
         RenameButton.IsEnabled = count == 1;
+        EditButton.IsEnabled = count == 1 && CanEdit;
     }
 
     private void ShowCount()
@@ -257,6 +265,7 @@ internal sealed partial class SftpSession : UserControl, IRemoteSession
             Key.Enter when Selected is [var entry] => () => OpenEntryAsync(entry),
             Key.Back => GoUpAsync,
             Key.F5 => () => GoToAsync(_folder),
+            Key.F4 when CanEdit => EditAsync,
             Key.F2 when Selected.Count == 1 => RenameAsync,
             Key.Delete when Selected.Count > 0 => DeleteAsync,
             _ => null,

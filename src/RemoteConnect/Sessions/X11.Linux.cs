@@ -9,13 +9,23 @@ internal sealed partial class X11 : IDisposable
     private const int RevertToParent = 2;
     private const int IsViewable = 2;
 
-    private nint _display = XOpenDisplay(null);
+    private const uint InputOnly = 2;
+    private const uint MaxSize = 16384;
 
-    public nint FindChild(nint window)
+    private nint _display = XOpenDisplay(null);
+    private nint _shield;
+
+    public nint FindChild(nint parent)
     {
-        if (_display == 0 || XQueryTree(_display, window, out _, out _, out var children, out var count) == 0)
+        if (_display == 0 || XQueryTree(_display, parent, out _, out _, out var children, out var count) == 0)
             return 0;
-        var child = count > 0 ? Marshal.ReadIntPtr(children) : 0;
+        nint child = 0;
+        for (var i = 0; i < count && child == 0; i++)
+        {
+            if (Marshal.ReadIntPtr(children, i * nint.Size) is var window && window != _shield)
+                child = window;
+        }
+
         if (children != 0)
             _ = XFree(children);
         return child;
@@ -38,6 +48,29 @@ internal sealed partial class X11 : IDisposable
         if (_display == 0 || XGetWindowAttributes(_display, window, out var attributes) == 0 || attributes.MapState != IsViewable)
             return;
         _ = XSetInputFocus(_display, window, RevertToParent, 0);
+        _ = XFlush(_display);
+    }
+
+    /// <summary>
+    /// Pone o quita una ventana invisible por encima de las que haya en <paramref name="parent"/>. Mientras está, los clics
+    /// y las teclas llegan a la ventana de la aplicación: X11 entrega las teclas a la que hay bajo el puntero, aunque se
+    /// esté escribiendo en otra parte.
+    /// </summary>
+    public void SetShield(nint parent, bool visible)
+    {
+        if (_display == 0 || visible == (_shield != 0))
+            return;
+        if (visible)
+        {
+            _shield = XCreateWindow(_display, parent, 0, 0, MaxSize, MaxSize, 0, 0, InputOnly, 0, 0, 0);
+            _ = XMapRaised(_display, _shield);
+        }
+        else
+        {
+            _ = XDestroyWindow(_display, _shield);
+            _shield = 0;
+        }
+
         _ = XFlush(_display);
     }
 
@@ -88,6 +121,16 @@ internal sealed partial class X11 : IDisposable
 
     [LibraryImport(Lib)]
     private static partial int XSetInputFocus(nint display, nint window, int revertTo, nint time);
+
+    [LibraryImport(Lib)]
+    private static partial nint XCreateWindow(nint display, nint parent, int x, int y, uint width, uint height, uint border,
+        int depth, uint windowClass, nint visual, nuint valueMask, nint attributes);
+
+    [LibraryImport(Lib)]
+    private static partial int XMapRaised(nint display, nint window);
+
+    [LibraryImport(Lib)]
+    private static partial int XDestroyWindow(nint display, nint window);
 
     [LibraryImport(Lib)]
     private static partial int XGetWindowAttributes(nint display, nint window, out WindowAttributes attributes);

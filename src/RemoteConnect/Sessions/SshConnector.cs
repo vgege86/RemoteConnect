@@ -19,6 +19,9 @@ internal sealed class SshConnector(ConnectionProfile connection, string? passwor
         or UnauthorizedAccessException or OperationCanceledException or ObjectDisposedException or InvalidDataException
         or NotSupportedException;
 
+    public static bool IsNetworkProblem(Exception exception) => exception is SshConnectionException or SshOperationTimeoutException
+        or SocketException or OperationCanceledException;
+
     /// <summary>Hay que llamarlo en el hilo de la interfaz, porque puede preguntar al usuario.</summary>
     /// <exception cref="SessionException">No se ha podido conectar o el usuario ha cancelado.</exception>
     public Task<SshClient> ConnectAsync(CancellationToken cancellation) => ConnectAsync(info => new SshClient(info), cancellation);
@@ -42,7 +45,8 @@ internal sealed class SshConnector(ConnectionProfile connection, string? passwor
         catch (Exception ex) when (IsExpected(ex))
         {
             client?.Dispose();
-            throw new SessionException(hostKey.Rejection ?? new SessionEnd(Describe(ex), Unreachable: ex is SshConnectionException));
+            throw new SessionException(hostKey.Rejection ?? new SessionEnd(Describe(ex), Unreachable: ex is SshConnectionException,
+                Transient: IsNetworkProblem(ex)));
         }
     }
 
