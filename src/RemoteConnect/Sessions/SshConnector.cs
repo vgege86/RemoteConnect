@@ -12,6 +12,9 @@ namespace RemoteConnect.Sessions;
 internal sealed class SshConnector(ConnectionProfile connection, string? password, SessionServices services, Endpoint endpoint)
 {
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(15);
+
+    /// <summary>Un Windows que prepara el perfil del usuario por primera vez puede tardar bastante en abrir la consola.</summary>
+    private static readonly TimeSpan ReplyTimeout = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan KeepAlive = TimeSpan.FromSeconds(30);
 
     /// <summary>Fallos de red, del servidor o de la clave, que se explican al usuario.</summary>
@@ -40,6 +43,7 @@ internal sealed class SshConnector(ConnectionProfile connection, string? passwor
             client.KeepAliveInterval = KeepAlive;
             client.HostKeyReceived += (_, e) => e.CanTrust = hostKey.Accept(e.HostKeyName, e.FingerPrintSHA256);
             await Task.Run(() => client.ConnectAsync(cancellation), cancellation);
+            info.Timeout = ReplyTimeout;
             return client;
         }
         catch (Exception ex) when (IsExpected(ex))

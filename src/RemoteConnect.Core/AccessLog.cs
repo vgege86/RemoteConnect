@@ -120,7 +120,11 @@ public sealed class AccessLog(string path)
     {
         try
         {
-            File.AppendAllText(path, JsonSerializer.Serialize(line, LineOptions) + "\n");
+            var options = new FileStreamOptions { Mode = FileMode.Append, Access = FileAccess.Write, Share = FileShare.ReadWrite };
+            if (!OperatingSystem.IsWindows())
+                options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            using (var file = new FileStream(path, options))
+                file.Write(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(line, LineOptions) + "\n"));
             Problem = null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

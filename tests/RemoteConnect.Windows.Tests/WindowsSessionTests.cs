@@ -258,7 +258,7 @@ public class WindowsSessionTests
         await main.OpenAsync(rdp);
         await main.OpenAsync(ssh);
         var (first, second) = (main.AllSessions.First(), main.AllSessions.Last());
-        for (var i = 0; i < Timeout.TotalSeconds * 5 && main.AllSessions.Any(s => s.State == SessionState.Connecting); i++)
+        for (var i = 0; i < Timeout.TotalSeconds * 10 && main.AllSessions.Any(s => s.State == SessionState.Connecting); i++)
             await Task.Delay(200);
         await CheckAsync(false, true);
         main.Split(1, 2);
@@ -314,7 +314,7 @@ public class WindowsSessionTests
         window.Show();
         await Task.Delay(200);
         tab.Start(tab.Connection, password);
-        for (var i = 0; i < Timeout.TotalSeconds * 5 && tab.State == SessionState.Connecting; i++)
+        for (var i = 0; i < Timeout.TotalSeconds * 10 && tab.State == SessionState.Connecting; i++)
             await Task.Delay(200);
         // Un momento más, por si se corta nada más conectar o al mostrarla.
         tab.View.IsVisible = true;
