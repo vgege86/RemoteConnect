@@ -11,7 +11,17 @@ chmod 755 "$root"
 install -Dm755 "$executable" "$root/usr/lib/remoteconnect/RemoteConnect"
 install -Dm644 "$here/remoteconnect.desktop" "$root/usr/share/applications/remoteconnect.desktop"
 install -Dm644 "$here/../../src/RemoteConnect/Assets/icon.png" "$root/usr/share/icons/hicolor/256x256/apps/remoteconnect.png"
-mkdir -p "$root/usr/bin" "$root/DEBIAN"
+mkdir -p "$root/usr/bin" "$root/DEBIAN" "$root/usr/share/doc/remoteconnect"
+cat > "$root/usr/share/doc/remoteconnect/copyright" <<COPYRIGHT
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Source: https://github.com/vgege86/RemoteConnect
+
+Files: *
+Copyright: 2026-2027 vgege86
+License: GPL-3
+ On Debian systems, the full text of the GNU General Public License version 3
+ can be found in /usr/share/common-licenses/GPL-3.
+COPYRIGHT
 ln -s ../lib/remoteconnect/RemoteConnect "$root/usr/bin/remoteconnect"
 
 cat > "$root/DEBIAN/control" <<CONTROL

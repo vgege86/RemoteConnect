@@ -17,7 +17,7 @@ VIAddVersionKey "ProductName" "RemoteConnect"
 VIAddVersionKey "FileDescription" "Instalador de RemoteConnect"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
-VIAddVersionKey "LegalCopyright" ""
+VIAddVersionKey "LegalCopyright" "Copyright (C) 2026-2027 vgege86. Licencia GPLv3"
 
 !define MUI_ICON "..\..\src\RemoteConnect\Assets\icon.ico"
 !define MUI_UNICON "..\..\src\RemoteConnect\Assets\icon.ico"
@@ -48,6 +48,7 @@ Section
   !insertmacro WaitUntilClosed
   SetOutPath "$INSTDIR"
   File "/oname=RemoteConnect.exe" "${SOURCE}"
+  File "/oname=LICENSE.txt" "..\..\LICENSE"
   WriteUninstaller "$INSTDIR\uninstall.exe"
   CreateShortcut "$SMPROGRAMS\RemoteConnect.lnk" "$INSTDIR\RemoteConnect.exe"
 
@@ -67,6 +68,7 @@ SectionEnd
 Section "Uninstall"
   !insertmacro WaitUntilClosed
   Delete "$INSTDIR\RemoteConnect.exe"
+  Delete "$INSTDIR\LICENSE.txt"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\RemoteConnect.lnk"
