@@ -263,6 +263,14 @@ public class WindowsSessionTests
         await CheckAsync(false, true);
         main.Split(1, 2);
         await CheckAsync(true, true);
+        // Al quedarse el escritorio remoto con el teclado, como cuando se pulsa en él, pasa a ser la parte activa.
+        Assert.False(first.View.IsActive);
+        main.Activate();
+        first.View.IsActive = true;
+        first.Focus();
+        first.View.IsActive = false;
+        await Task.Delay(1000);
+        Assert.True(first.HasNativeFocus && first.View.IsActive && !second.View.IsActive, $"{first.HasNativeFocus} {first.View.IsActive} {second.View.IsActive}");
         main.Split(2, 2);
         await CheckAsync(true, true);
         var window = main.Detach(first);
