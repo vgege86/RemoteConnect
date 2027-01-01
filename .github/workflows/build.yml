@@ -67,7 +67,7 @@ jobs:
         run: |
           version=$(dotnet msbuild src/RemoteConnect -getProperty:Version)
           mkdir dist
-          tar -czf "dist/RemoteConnect-$version-linux-x64.tar.gz" -C "$PWD/publish" RemoteConnect -C "$PWD/packaging/portable" RemoteConnect-datos
+          tar -czf "dist/RemoteConnect-$version-linux-x64.tar.gz" -C "$PWD" LICENSE -C "$PWD/publish" RemoteConnect -C "$PWD/packaging/portable" RemoteConnect-datos
           packaging/linux/build-deb.sh "$version" publish/RemoteConnect "dist/remoteconnect_${version}_amd64.deb"
 
       - name: Probar el paquete de Linux
@@ -76,6 +76,7 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q ./dist/*.deb xvfb xdotool
           xvfb-run bash -c 'remoteconnect & xdotool search --sync --name "^RemoteConnect$" && kill %1'
+          grep -q GPL-3 /usr/share/doc/remoteconnect/copyright
           sudo apt-get remove -y -q remoteconnect
           test ! -e /usr/lib/remoteconnect
         timeout-minutes: 5
@@ -86,7 +87,7 @@ jobs:
         run: |
           $version = dotnet msbuild src/RemoteConnect -getProperty:Version
           New-Item dist -ItemType Directory | Out-Null
-          Compress-Archive publish/RemoteConnect.exe, packaging/portable/RemoteConnect-datos "dist/RemoteConnect-$version-win-x64.zip"
+          Compress-Archive LICENSE, publish/RemoteConnect.exe, packaging/portable/RemoteConnect-datos "dist/RemoteConnect-$version-win-x64.zip"
           $makensis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
           if (-not (Test-Path $makensis)) { choco install nsis -y --no-progress }
           & $makensis -V2 "-DVERSION=$version" "-DSOURCE=$PWD\publish\RemoteConnect.exe" "-DOUTPUT=$PWD\dist\RemoteConnect-$version-setup.exe" packaging/windows/RemoteConnect.nsi

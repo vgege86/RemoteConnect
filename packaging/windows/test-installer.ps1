@@ -12,6 +12,7 @@ function Install { (Start-Process $Setup '/S' -Wait -PassThru).ExitCode }
 
 Assert ((Install) -eq 0) 'no se instala'
 Assert ((Test-Path $exe) -and (Test-Path $shortcut)) 'faltan el programa o el acceso directo'
+Assert (Test-Path "$folder\LICENSE.txt") 'falta la licencia'
 Assert ($Setup -like "*-$((Get-ItemProperty $key).DisplayVersion)-setup.exe") 'la versión registrada no coincide'
 
 $app = Start-Process $exe -PassThru
@@ -28,5 +29,5 @@ Assert ((Install) -eq 0) 'no se actualiza'
 # Con _? no se copia a otra carpeta para borrarse a sí mismo, y se puede esperar a que termine.
 $uninstall = Start-Process "$folder\uninstall.exe" "/S _?=$folder" -Wait -PassThru
 Assert ($uninstall.ExitCode -eq 0) 'no se desinstala'
-Assert (-not ((Test-Path $exe) -or (Test-Path $shortcut) -or (Test-Path $key))) 'quedan restos al desinstalar'
+Assert (-not ((Test-Path $exe) -or (Test-Path "$folder\LICENSE.txt") -or (Test-Path $shortcut) -or (Test-Path $key))) 'quedan restos al desinstalar'
 Assert (Test-Path $data) 'se han borrado los datos del usuario'

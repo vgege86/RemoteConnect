@@ -272,3 +272,12 @@ como las demás, pero apúntala en otro sitio: si pierdes el equipo, sin ella la
 - Los servidores que no admiten cambiar la resolución en caliente (anteriores a Windows 8.1 / 2012 R2) se reconectan al
   cambiar el tamaño de la ventana.
 - Si el servidor tiene la directiva «Solicitar siempre la contraseña», la pedirá aunque esté guardada.
+
+## Licencia
+
+Copyright (C) 2026-2027 vgege86.
+
+RemoteConnect es software libre: se puede usar, modificar y distribuir según la [Licencia Pública General de GNU, versión 3](LICENSE).
+Quien distribuya una versión modificada tiene que ofrecer también su código con esta misma licencia. Se ofrece sin ninguna garantía.
+
+Las bibliotecas que usa conservan sus propias licencias.

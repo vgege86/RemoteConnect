@@ -8,6 +8,8 @@ Assert (-not (Test-Path $user)) 'ya había datos del usuario'
 $folder = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid())
 Expand-Archive $Zip $folder
 
+Assert (Test-Path "$folder\LICENSE") 'falta la licencia'
+
 $app = Start-Process "$folder\RemoteConnect.exe" -PassThru
 $title = 'RemoteConnect (portable)'
 for ($i = 0; $i -lt 60 -and $app.MainWindowTitle -ne $title; $i++) { Start-Sleep 1; $app.Refresh() }
