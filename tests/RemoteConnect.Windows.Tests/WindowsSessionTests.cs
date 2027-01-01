@@ -14,7 +14,7 @@ namespace RemoteConnect.Windows.Tests;
 /// Usa el control de Escritorio remoto de verdad. La prueba contra un servidor necesita REMOTECONNECT_TEST_HOST,
 /// REMOTECONNECT_TEST_USER y REMOTECONNECT_TEST_PASSWORD, y la de SSH, REMOTECONNECT_TEST_SSH_USER; sin ellas se omite esa parte.
 /// </summary>
-public class WindowsSessionTests
+public class WindowsSessionTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(60);
 
@@ -32,10 +32,6 @@ public class WindowsSessionTests
         var unreachable = new ConnectionProfile { Name = "cerrado", Host = "127.0.0.1", Port = 1, UserName = "x" };
         var (_, _, ended, _) = Open(unreachable, "x");
         var end = await ended.WaitAsync(Timeout);
-        Assert.False(string.IsNullOrWhiteSpace(end.Message));
-
-        (_, _, ended, _) = Open(unreachable with { GatewayHost = "127.0.0.1", GatewayPort = 1 }, "x", new GatewayAccount(@"X\ana", "x"));
-        end = await ended.WaitAsync(Timeout);
         Assert.False(string.IsNullOrWhiteSpace(end.Message));
 
         if (Environment.GetEnvironmentVariable("REMOTECONNECT_TEST_HOST") is not { Length: > 0 } host)
@@ -78,6 +74,25 @@ public class WindowsSessionTests
         Assert.Equal(1, connections());
         other.Close();
         window.Close();
+    });
+
+    [Fact]
+    public void A_failed_gateway_does_not_break_the_next_sessions() => RunOnUiThread(async () =>
+    {
+        var direct = new ConnectionProfile { Name = "cerrado", Host = "127.0.0.1", Port = 1, UserName = "x" };
+        var gateway = direct with { GatewayHost = "127.0.0.1", GatewayPort = 1 };
+        var log = new List<string>();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        // Seguidas y sin cerrar las ventanas, como en pestañas.
+        foreach (var profile in (ConnectionProfile[])[gateway, direct, gateway, gateway, direct, direct])
+        {
+            var (_, _, ended, _) = Open(profile, "x", profile.UsesGateway ? new GatewayAccount(@"X\ana", "x") : null);
+            var end = await ended.WaitAsync(Timeout);
+            log.Add($"{clock.Elapsed.TotalSeconds:0.0} s, {(profile.UsesGateway ? "puerta" : "directa")}: {end.Message}");
+        }
+
+        output.WriteLine(string.Join(Environment.NewLine, log));
+        Assert.DoesNotContain(log, line => line.Contains("0x8007057F", StringComparison.Ordinal) || line.EndsWith(": ", StringComparison.Ordinal));
     });
 
     [Fact]

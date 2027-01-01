@@ -59,7 +59,7 @@ public sealed class ConnectionStore
         if (file.Version > CurrentVersion)
             throw new InvalidDataException("El fichero de conexiones es de una versión más reciente de RemoteConnect.");
 
-        return new ConnectionStore(path, file.Categories, file.Credentials ?? []) 
+        return new ConnectionStore(path, file.Categories, file.Credentials ?? [])
         {
             Master = file.Master, Commands = file.Commands ?? [], Backup = file.Backup,
         };

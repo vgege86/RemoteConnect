@@ -192,7 +192,7 @@ la ventana principal» la devuelve; cerrar esa ventana cierra la sesión. El blo
 ## Copia de seguridad
 
 En «Opciones…» se elige una carpeta (otro disco, la red, una que se sincronice) y una contraseña. Tras cada cambio se guarda
-en ella un fichero cifrado con las conexiones, las credenciales y los comandos. Se conservan las 10 últimas copias y una por
+en ella un fichero cifrado con las conexiones, las credenciales que usan y los comandos. Se conservan las 10 últimas copias y una por
 día de los 30 últimos días con cambios. Si no se puede guardar, aparece «Sin copia de seguridad» en la barra y se vuelve a
 intentar. Las opciones, la contraseña maestra y los servidores SSH confirmados no se incluyen.
 

@@ -16,12 +16,21 @@ internal sealed class MstscSession : RdpSession
     /// <summary>Uno por segundo: el primer inicio de sesión de un usuario puede tardar bastante.</summary>
     private const int MaxResizeAttempts = 30;
 
+    /// <summary>
+    /// ERROR_CANNOT_FIND_WND_CLASS: una sesión que se acaba de cortar en este proceso todavía está retirando las clases
+    /// de ventana que comparten todas. Pasa enseguida.
+    /// </summary>
+    private const int WindowClassNotFound = unchecked((int)0x8007057F);
+
+    private const int MaxConnectAttempts = 10;
+
     private readonly ConnectionProfile _connection;
     private readonly string _password;
     private readonly GatewayAccount? _gateway;
     private readonly DispatcherTimer _resizeRetry;
     private RdpControl? _control;
     private int _resizeAttempts;
+    private int _connectAttempts;
 
     public MstscSession(ConnectionProfile connection, string password, GatewayAccount? gateway)
     {
@@ -77,6 +86,14 @@ internal sealed class MstscSession : RdpSession
         try
         {
             _control?.Connect();
+        }
+        catch (Exception ex) when (ex.HResult == WindowClassNotFound && _connectAttempts++ < MaxConnectAttempts)
+        {
+            DispatcherTimer.RunOnce(() =>
+            {
+                if (!HasEnded)
+                    Connect();
+            }, TimeSpan.FromMilliseconds(500));
         }
         catch (Exception ex)
         {
