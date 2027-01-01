@@ -2,7 +2,7 @@
 
 Gestor de conexiones de Escritorio remoto (RDP), VNC y consola SSH para Windows y Linux, en .NET 10.
 
-- Conexiones con descripción, agrupadas por categorías o clientes, y buscador.
+- Conexiones con descripción y notas, agrupadas por categorías o clientes, y buscador.
 - Favoritos y recientes, abrir de una vez todas las conexiones de un cliente y varias consolas del mismo servidor.
 - Encender equipos por red (Wake-on-LAN).
 - Contraseñas guardadas y cifradas: no se piden en cada conexión.
@@ -109,6 +109,12 @@ legibles.
 
 Las colecciones exportadas (`.rconnect`) sin contraseña no incluyen credenciales, pero sí equipos y usuarios legibles.
 Con contraseña van cifradas por completo e incluyen las credenciales.
+
+## Notas
+
+Al seleccionar una conexión aparece debajo de la lista un cuadro de notas, que se guardan solas mientras escribes; también
+están al editarla, y el buscador las tiene en cuenta. No van cifradas, ni siquiera con contraseña maestra, y se incluyen al
+exportar: las contraseñas, en su campo.
 
 ## Credenciales compartidas
 

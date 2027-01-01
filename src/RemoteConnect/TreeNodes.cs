@@ -24,7 +24,8 @@ public sealed class CategoryNode(Category category, IReadOnlyList<ConnectionNode
 /// <param name="group"><see cref="GroupNode.Key"/> del grupo en el que está.</param>
 public sealed class ConnectionNode(ConnectionProfile connection, Category category, Guid group)
 {
-    public ConnectionProfile Connection { get; } = connection;
+    /// <summary>Se puede cambiar por otra versión de la misma si lo que muestra el árbol no varía.</summary>
+    public ConnectionProfile Connection { get; set; } = connection;
     public Category Category { get; } = category;
     public Guid Group { get; } = group;
     public string Name => Connection.Name;
@@ -40,6 +41,6 @@ public sealed class ConnectionNode(ConnectionProfile connection, Category catego
     private string Protocol => Connection.Protocol.ToString().ToUpperInvariant();
 
     public bool Matches(string filter) =>
-        new[] { Connection.Name, Connection.Host, Connection.Description, Category.Name }
+        new[] { Connection.Name, Connection.Host, Connection.Description, Connection.Notes, Category.Name }
             .Any(text => text.Contains(filter, StringComparison.CurrentCultureIgnoreCase));
 }

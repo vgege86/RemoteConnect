@@ -29,6 +29,10 @@
             <ScrollViewer MaxHeight="140">
               <TextBlock x:Name="DetailsDescription" TextWrapping="Wrap" />
             </ScrollViewer>
+            <TextBlock Text="Notas" Classes="muted" Margin="0,4,0,0" />
+            <TextBox x:Name="NotesBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="80" MaxHeight="220"
+                     PlaceholderText="Se guardan solas. No van cifradas: no pongas contraseñas."
+                     TextChanged="OnNotesChanged" LostFocus="OnNotesLostFocus" />
             <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,6,0,0">
               <Button Content="Conectar" Click="OnConnectSelected" />
               <Button x:Name="FilesButton" Content="Ficheros" Click="OnOpenSelectedFiles" />

@@ -23,6 +23,10 @@ public sealed partial class MainWindow : Window
     private readonly SecretVault _vault;
     private readonly SessionServices _services;
     private readonly RecentConnections _recent;
+    private readonly DispatcherTimer _notesTimer;
+
+    /// <summary>Conexión cuyas notas se están mostrando, y su texto guardado.</summary>
+    private (Guid Connection, string Saved)? _notes;
     private readonly ObservableCollection<SessionTab> _sessions = [];
     private readonly HashSet<Guid> _collapsed = [];
     private WindowState _stateBeforeFullScreen;
@@ -37,6 +41,8 @@ public sealed partial class MainWindow : Window
         _services = new SessionServices(
             hostKeys, (title, label) => InputDialog.AskPasswordAsync(this, title, label), GetPasswordAsync,
             connection => [.. store.GetTunnelPath(connection).Select(store.Resolve)]);
+        _notesTimer = new DispatcherTimer(TimeSpan.FromSeconds(1.5), DispatcherPriority.Background, (_, _) => SaveNotes());
+        _notesTimer.Stop();
         InitializeComponent();
         if (vault.IsPortable)
             Title += " (portable)";
@@ -68,6 +74,7 @@ public sealed partial class MainWindow : Window
 
     private void RefreshTree(Guid? select = null)
     {
+        SaveNotes();
         RememberCollapsed();
         var selected = Tree.SelectedItem as ConnectionNode;
         select ??= selected?.Connection.Id;
@@ -136,8 +143,11 @@ public sealed partial class MainWindow : Window
 
     private void OnTreeSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
+        SaveNotes();
         var connection = (Tree.SelectedItem as ConnectionNode)?.Connection;
         Details.IsVisible = connection is not null;
+        _notes = connection is null ? null : (connection.Id, connection.Notes);
+        NotesBox.Text = connection?.Notes;
         if (connection is null)
             return;
         DetailsName.Text = connection.Name;
@@ -148,6 +158,31 @@ public sealed partial class MainWindow : Window
             : connection.UserName;
         DetailsAddress.Text = string.Join('\n', new[] { connection.Address, tunnel, account }.Where(line => line.Length > 0));
         DetailsDescription.Text = connection.Description;
+    }
+
+    private void OnNotesChanged(object? sender, TextChangedEventArgs e)
+    {
+        _notesTimer.Stop();
+        _notesTimer.Start();
+    }
+
+    private void OnNotesLostFocus(object? sender, RoutedEventArgs e) => SaveNotes();
+
+    /// <summary>Guarda las notas si han cambiado, sin rehacer el árbol: puede que se esté pulsando en él.</summary>
+    private void SaveNotes()
+    {
+        _notesTimer.Stop();
+        var text = NotesBox.Text ?? "";
+        if (_notes is not var (id, saved) || text == saved)
+            return;
+        _notes = (id, text);
+        if (_store.Categories.Find(c => c.Connections.Exists(p => p.Id == id)) is not { } category)
+            return;
+        var connection = _store.Find(id)! with { Notes = text };
+        _store.Put(connection, category.Name);
+        foreach (var node in ((IEnumerable<GroupNode>)Tree.ItemsSource!).SelectMany(g => g.Connections).Where(n => n.Connection.Id == id))
+            node.Connection = connection;
+        _ = SaveAsync();
     }
 
     private async void OnTreeDoubleTapped(object? sender, TappedEventArgs e)
@@ -194,6 +229,8 @@ public sealed partial class MainWindow : Window
 
     private async Task<bool> EditAsync(ConnectionProfile connection, string category)
     {
+        SaveNotes();
+        connection = _store.Find(connection.Id) ?? connection;
         var dialog = new ConnectionDialog(connection, category, _store, _vault, EditCredentialAsync);
         if (await dialog.ShowDialog<ConnectionDialog.Result?>(this) is not { } result)
             return false;
@@ -731,6 +768,7 @@ public sealed partial class MainWindow : Window
     protected override async void OnClosing(WindowClosingEventArgs e)
     {
         base.OnClosing(e);
+        SaveNotes();
         var active = _sessions.Count(s => s.State != SessionState.Disconnected);
         if (!_closeConfirmed && active > 0 && e.CloseReason != WindowCloseReason.OSShutdown)
         {

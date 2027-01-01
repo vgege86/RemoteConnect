@@ -46,6 +46,7 @@ public sealed partial class ConnectionDialog : Window
         UserBox.Text = connection.UserName;
         PasswordBox.Text = _originalPassword;
         DescriptionBox.Text = connection.Description;
+        NotesBox.Text = connection.Notes;
         ClipboardBox.IsChecked = connection.ShareClipboard;
         PrintersBox.IsChecked = connection.SharePrinters;
         // En el orden de DriveSharing.
@@ -181,6 +182,7 @@ public sealed partial class ConnectionDialog : Window
                 : password.Length == 0 ? null
                 : _protector.Protect(password),
             Description = DescriptionBox.Text?.Trim() ?? "",
+            Notes = NotesBox.Text ?? "",
             ShareClipboard = ClipboardBox.IsChecked == true,
             SharePrinters = PrintersBox.IsChecked == true,
             DriveSharing = (DriveSharing)DrivesBox.SelectedIndex,
