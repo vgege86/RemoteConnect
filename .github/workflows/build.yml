@@ -49,17 +49,6 @@ jobs:
           "REMOTECONNECT_TEST_USER=$env:COMPUTERNAME\rctest" >> $env:GITHUB_ENV
           "REMOTECONNECT_TEST_PASSWORD=$password" >> $env:GITHUB_ENV
 
-      - name: Diagnóstico temporal - RDP en un ejecutable único
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          dotnet publish tests/SingleFile -c Release -r win-x64 --self-contained -o single -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none
-          Get-ChildItem single
-          $p = Start-Process single/RemoteConnect.Windows.Tests.exe -PassThru -Wait -RedirectStandardOutput out.txt -RedirectStandardError err.txt
-          "código $($p.ExitCode)"
-          Get-Content out.txt, err.txt
-          if ($p.ExitCode -ne 0) { exit 1 }
-
       - name: Probar la sesión de Windows
         if: runner.os == 'Windows'
         shell: pwsh
