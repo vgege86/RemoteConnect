@@ -14,7 +14,7 @@ namespace RemoteConnect.Windows.Tests;
 /// Usa el control de Escritorio remoto de verdad. La prueba contra un servidor necesita REMOTECONNECT_TEST_HOST,
 /// REMOTECONNECT_TEST_USER y REMOTECONNECT_TEST_PASSWORD, y la de SSH, REMOTECONNECT_TEST_SSH_USER; sin ellas se omite esa parte.
 /// </summary>
-public class WindowsSessionTests(Xunit.Abstractions.ITestOutputHelper output)
+public class WindowsSessionTests
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(60);
 
@@ -76,73 +76,18 @@ public class WindowsSessionTests(Xunit.Abstractions.ITestOutputHelper output)
         window.Close();
     });
 
+    /// <summary>La librería cambia de modo en todo el proceso al usar una puerta de enlace.</summary>
     [Fact]
-    public void A_failed_gateway_does_not_break_the_next_sessions() => RunOnUiThread(async () =>
+    public void Sessions_with_and_without_gateway_can_be_mixed() => RunOnUiThread(async () =>
     {
         var direct = new ConnectionProfile { Name = "cerrado", Host = "127.0.0.1", Port = 1, UserName = "x" };
-        var gateway = direct with { GatewayHost = "127.0.0.1", GatewayPort = 1 };
-        var log = new List<string>();
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        // Seguidas y sin cerrar las ventanas, como en pestañas.
-        foreach (var profile in (ConnectionProfile[])[gateway, direct, gateway, gateway, direct, direct])
+        foreach (var gateway in (bool[])[false, true, false, true])
         {
-            var (_, _, ended, _) = Open(profile, "x", profile.UsesGateway ? new GatewayAccount(@"X\ana", "x") : null);
+            var (_, _, ended, _) = Open(gateway ? direct with { GatewayHost = "127.0.0.1", GatewayPort = 1 } : direct, "x",
+                gateway ? new GatewayAccount(@"X\ana", "x") : null);
             var end = await ended.WaitAsync(Timeout);
-            log.Add($"{clock.Elapsed.TotalSeconds:0.0} s, {(profile.UsesGateway ? "puerta" : "directa")}: {end.Message}");
-        }
-
-        output.WriteLine(string.Join(Environment.NewLine, log));
-        Assert.DoesNotContain(log, line => line.Contains("0x8007057F", StringComparison.Ordinal) || line.EndsWith(": ", StringComparison.Ordinal));
-    });
-
-    [Fact]
-    public void Diagnose() => RunOnUiThread(async () =>
-    {
-        if (Environment.GetEnvironmentVariable("RC_DIAG") is not { Length: > 0 } steps)
-            return;
-        var direct = new ConnectionProfile { Name = "cerrado", Host = "127.0.0.1", Port = 1, UserName = "x" };
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        Window? last = null;
-        foreach (var step in steps)
-        {
-            var result = "";
-            switch (step)
-            {
-                case 'w': await Task.Delay(6000); break;
-                case 'x': last!.Close(); await Task.Delay(300); break;
-                case 'm':
-                    var session = (Control)last!.Content!;
-                    var other = new Window { Width = 1000, Height = 700, Content = new Panel() };
-                    other.Show();
-                    last.Content = null;
-                    ((Panel)other.Content).Children.Add(session);
-                    await Task.Delay(3000);
-                    ((Panel)other.Content).Children.Clear();
-                    last.Content = session;
-                    await Task.Delay(3000);
-                    other.Close();
-                    break;
-                case 'r':
-                    var real = new ConnectionProfile
-                    {
-                        Name = "real", Host = Environment.GetEnvironmentVariable("REMOTECONNECT_TEST_HOST")!, VerifyServer = false,
-                        UserName = Environment.GetEnvironmentVariable("REMOTECONNECT_TEST_USER")!,
-                    };
-                    var open = Open(real, Environment.GetEnvironmentVariable("REMOTECONNECT_TEST_PASSWORD")!);
-                    last = open.Window;
-                    await Task.WhenAny(open.Connected, open.Ended).WaitAsync(Timeout);
-                    await Task.Delay(5000);
-                    result = open.Ended.IsCompleted ? "FIN " + open.Ended.Result.Message : "conectada";
-                    break;
-                default:
-                    var (window, _, ended, _) = Open(step == 'g' ? direct with { GatewayHost = "127.0.0.1", GatewayPort = 1 } : direct, "x",
-                        step == 'g' ? new GatewayAccount(@"X\ana", "x") : null);
-                    last = window;
-                    result = (await ended.WaitAsync(Timeout)).Message ?? "";
-                    break;
-            }
-
-            output.WriteLine($"DIAG {steps} {step} {clock.Elapsed.TotalSeconds:0.0} {result.ReplaceLineEndings(" | ")}");
+            Assert.False(string.IsNullOrWhiteSpace(end.Message));
+            Assert.DoesNotContain("No se ha podido iniciar", end.Message);
         }
     });
 

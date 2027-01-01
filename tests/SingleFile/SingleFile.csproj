@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>RemoteConnect.Windows.Tests</AssemblyName>
+    <OutputType>Exe</OutputType>
+    <ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    
+    <MsRdpExComInterop>Legacy</MsRdpExComInterop>
+    <MsRdpExGeneratedWinForms>false</MsRdpExGeneratedWinForms>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\RemoteConnect\RemoteConnect.csproj" />
+  </ItemGroup>
+</Project>

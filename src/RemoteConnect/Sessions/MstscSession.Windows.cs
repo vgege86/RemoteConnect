@@ -16,21 +16,12 @@ internal sealed class MstscSession : RdpSession
     /// <summary>Uno por segundo: el primer inicio de sesión de un usuario puede tardar bastante.</summary>
     private const int MaxResizeAttempts = 30;
 
-    /// <summary>
-    /// ERROR_CANNOT_FIND_WND_CLASS: una sesión que se acaba de cortar en este proceso todavía está retirando las clases
-    /// de ventana que comparten todas. Pasa enseguida.
-    /// </summary>
-    private const int WindowClassNotFound = unchecked((int)0x8007057F);
-
-    private const int MaxConnectAttempts = 10;
-
     private readonly ConnectionProfile _connection;
     private readonly string _password;
     private readonly GatewayAccount? _gateway;
     private readonly DispatcherTimer _resizeRetry;
     private RdpControl? _control;
     private int _resizeAttempts;
-    private int _connectAttempts;
 
     public MstscSession(ConnectionProfile connection, string password, GatewayAccount? gateway)
     {
@@ -87,17 +78,9 @@ internal sealed class MstscSession : RdpSession
         {
             _control?.Connect();
         }
-        catch (Exception ex) when (ex.HResult == WindowClassNotFound && _connectAttempts++ < MaxConnectAttempts)
-        {
-            DispatcherTimer.RunOnce(() =>
-            {
-                if (!HasEnded)
-                    Connect();
-            }, TimeSpan.FromMilliseconds(500));
-        }
         catch (Exception ex)
         {
-            RaiseEnded(new SessionEnd($"No se ha podido iniciar la conexión: {(Environment.GetEnvironmentVariable("RC_DIAG") is null ? ex.Message : ex.ToString())}"));
+            RaiseEnded(new SessionEnd($"No se ha podido iniciar la conexión: {ex.Message}"));
         }
     }
 
@@ -124,6 +107,12 @@ internal sealed class MstscSession : RdpSession
                 ? _connection.GatewayHost : $"{_connection.GatewayHost}:{_connection.GatewayPort}";
             configuration.Gateway.GatewayUsername = _gateway.UserName;
             configuration.Gateway.GatewayPassword = new SensitiveString(_gateway.Password);
+        }
+        else
+        {
+            // También significa «sin puerta de enlace», pero la librería carga igualmente la capa (MsRdpEx) que necesita
+            // para ellas. Si se cargara después de haber usado el control sin ella, no se podría abrir ninguna sesión más.
+            configuration.Gateway.GatewayUsageMethod = GatewayUsageMethod.BypassLocalAddresses;
         }
 
         configuration.Connection.EnableAutoReconnect = true;

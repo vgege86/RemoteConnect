@@ -53,17 +53,22 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          foreach ($s in 'dddd', 'gddd', 'dxdxd', 'dgd', 'rxdd', 'rmxdd', 'drxdrxd', 'drmxdd') {
-            $env:RC_DIAG = $s
-            dotnet test tests/RemoteConnect.Windows.Tests --filter Diagnose --logger "console;verbosity=detailed" | Select-String DIAG, FAIL, Message
-          }
-          exit 1
-          dotnet test tests/RemoteConnect.Windows.Tests --logger "console;verbosity=detailed" 2>&1 | Tee-Object -Variable output
+          dotnet test tests/RemoteConnect.Windows.Tests 2>&1 | Tee-Object -Variable output
           if ($LASTEXITCODE -ne 0) {
             $detail = ($output | Select-String -Pattern 'error|Assert' -Context 0,3 | Select-Object -First 8 | Out-String)
             "::error::" + ($detail -replace "`r", "" -replace "`n", "%0A")
             exit 1
           }
+
+      - name: Diagnóstico temporal - RDP en un ejecutable único
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          dotnet publish tests/SingleFile -c Release -r win-x64 --self-contained -o single -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none
+          Get-ChildItem single
+          $p = Start-Process single/RemoteConnect.Windows.Tests.exe -PassThru -Wait -RedirectStandardOutput out.txt -RedirectStandardError err.txt
+          Get-Content out.txt, err.txt
+          if ($p.ExitCode -ne 0) { exit 1 }
 
       - run: dotnet publish src/RemoteConnect -c Release -r ${{ matrix.rid }} --self-contained -o publish -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none
 
