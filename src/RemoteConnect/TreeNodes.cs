@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using Avalonia.Media;
 using RemoteConnect.Core;
 
 namespace RemoteConnect;
@@ -22,8 +24,36 @@ public sealed class CategoryNode(Category category, IReadOnlyList<ConnectionNode
 }
 
 /// <param name="group"><see cref="GroupNode.Key"/> del grupo en el que está.</param>
-public sealed class ConnectionNode(ConnectionProfile connection, Category category, Guid group)
+public sealed class ConnectionNode(ConnectionProfile connection, Category category, Guid group) : INotifyPropertyChanged
 {
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public HostStatus Status
+    {
+        get;
+        set
+        {
+            field = value;
+            PropertyChanged?.Invoke(this, new(nameof(StatusBrush)));
+            PropertyChanged?.Invoke(this, new(nameof(StatusToolTip)));
+        }
+    }
+
+    /// <summary>Ocupa su sitio aunque no se sepa, para que los nombres no se muevan.</summary>
+    public IBrush StatusBrush => Status switch
+    {
+        HostStatus.Online => Brushes.LimeGreen,
+        HostStatus.Offline => Brushes.Gray,
+        _ => Brushes.Transparent,
+    };
+
+    public string? StatusToolTip => Status switch
+    {
+        HostStatus.Online => "El equipo responde",
+        HostStatus.Offline => "El equipo no responde",
+        _ => null,
+    };
+
     /// <summary>Se puede cambiar por otra versión de la misma si lo que muestra el árbol no varía.</summary>
     public ConnectionProfile Connection { get; set; } = connection;
     public Category Category { get; } = category;

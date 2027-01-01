@@ -55,7 +55,7 @@ public sealed class App : Application
 
             MainWindow CreateWindow()
             {
-                var window = new MainWindow(store, vault, hostKeys, recent);
+                var window = new MainWindow(store, vault, hostKeys, recent, Path.Combine(folder, "settings.json"));
                 _ = window.CheckForUpdatesAsync();
                 return window;
             }

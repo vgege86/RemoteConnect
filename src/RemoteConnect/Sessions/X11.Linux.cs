@@ -41,6 +41,21 @@ internal sealed partial class X11 : IDisposable
         _ = XFlush(_display);
     }
 
+    /// <summary><c>null</c> si falta la extensión XScreenSaver.</summary>
+    public TimeSpan? GetIdleTime()
+    {
+        try
+        {
+            return _display != 0 && XScreenSaverQueryInfo(_display, XDefaultRootWindow(_display), out var info) != 0
+                ? TimeSpan.FromMilliseconds(info.Idle)
+                : null;
+        }
+        catch (DllNotFoundException)
+        {
+            return null;
+        }
+    }
+
     public void Dispose()
     {
         if (_display != 0)
@@ -76,6 +91,21 @@ internal sealed partial class X11 : IDisposable
 
     [LibraryImport(Lib)]
     private static partial int XGetWindowAttributes(nint display, nint window, out WindowAttributes attributes);
+
+    [LibraryImport(Lib)]
+    private static partial nint XDefaultRootWindow(nint display);
+
+    [LibraryImport("libXss.so.1")]
+    private static partial int XScreenSaverQueryInfo(nint display, nint drawable, out ScreenSaverInfo info);
+
+    /// <summary>XScreenSaverInfo</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ScreenSaverInfo
+    {
+        public nint Window;
+        public int State, Kind;
+        public nuint TilOrSince, Idle, EventMask;
+    }
 
     /// <summary>XWindowAttributes; solo se usa <c>map_state</c>.</summary>
     [StructLayout(LayoutKind.Sequential)]

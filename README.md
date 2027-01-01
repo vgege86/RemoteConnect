@@ -7,7 +7,7 @@ Gestor de conexiones de Escritorio remoto (RDP), VNC y consola SSH para Windows 
 - Encender equipos por red (Wake-on-LAN).
 - Contraseñas guardadas y cifradas: no se piden en cada conexión.
 - Credenciales compartidas: una cuenta para todas las máquinas de un cliente, que se cambia una sola vez.
-- Contraseña maestra opcional, que se pide al abrir la aplicación.
+- Contraseña maestra opcional, con bloqueo automático si no se usa el equipo.
 - Sesiones en pestañas, dentro de la propia ventana, y pantalla completa.
 - Resolución adaptativa: el escritorio remoto sigue el tamaño de la ventana.
 - RDP: portapapeles, impresoras y unidades o carpetas locales compartidas.
@@ -15,7 +15,8 @@ Gestor de conexiones de Escritorio remoto (RDP), VNC y consola SSH para Windows 
 - Túneles SSH para llegar a equipos de otra red sin abrir puertos.
 - SSH: contraseña, clave privada o código de verificación, y comprobación de la identidad del servidor.
 - Ficheros de los servidores SSH (SFTP): enviar, descargar, renombrar y eliminar, también carpetas enteras.
-- Importar y exportar una conexión, una categoría o todo.
+- Importar y exportar una conexión, una categoría o todo, e importar de Escritorio remoto (`.rdp`), mRemoteNG y PuTTY.
+- La lista muestra qué equipos responden.
 
 ## Instalar
 
@@ -95,7 +96,7 @@ dotnet test tests/RemoteConnect.Core.Tests
 
 En `%APPDATA%\RemoteConnect` (Windows) o `~/.config/RemoteConnect` (Linux), salvo en [modo portable](#modo-portable). `connections.json` contiene las conexiones
 y `connections.json.bak` la versión anterior; `known_hosts.json`, los servidores SSH en los que confías, y
-`recent.json`, las últimas conexiones abiertas.
+`recent.json`, las últimas conexiones abiertas, y `settings.json`, las opciones.
 
 - **Windows:** las contraseñas se cifran con DPAPI, ligadas a tu cuenta de usuario.
 - **Linux:** se cifran con AES-256 y una clave guardada en el fichero `key`, que solo puede leer tu usuario. Quien consiga
@@ -107,8 +108,29 @@ pueden leer ni con los ficheros. Se pide al abrir la aplicación. Si se olvida n
 contraseñas guardadas, y se conservan las conexiones. Los nombres, equipos y usuarios de `connections.json` siguen siendo
 legibles.
 
+Con contraseña maestra, la aplicación se bloquea a los 15 minutos sin usar el equipo, o con el botón «Bloquear»; el tiempo se
+cambia en «Opciones…». Las sesiones abiertas siguen conectadas. El bloqueo protege de quien pase por delante de la pantalla,
+no de un programa que pueda leer la memoria del equipo.
+
 Las colecciones exportadas (`.rconnect`) sin contraseña no incluyen credenciales, pero sí equipos y usuarios legibles.
 Con contraseña van cifradas por completo e incluyen las credenciales.
+
+## Importar de otros programas
+
+«Importar…» → «De un fichero…» reconoce el formato. Las contraseñas solo se pueden traer de mRemoteNG.
+
+| Programa | Fichero | Qué se importa |
+|---|---|---|
+| Escritorio remoto | `.rdp`, uno o varios | Equipo, puerto, usuario, portapapeles, impresoras y unidades |
+| mRemoteNG | `confCons.xml`, en `%APPDATA%\mRemoteNG` | RDP, VNC y SSH con sus carpetas, valores heredados y contraseñas (versión 1.75 o posterior) |
+| PuTTY | Las sesiones de este equipo, o un `.reg` exportado del Registro | Sesiones SSH y su clave privada |
+
+## Qué equipos responden
+
+El punto de cada conexión es verde si el equipo responde y gris si no; sin punto, no se sabe. Se comprueba al abrir, cada tres
+minutos y con F5 en la lista. RDP se comprueba en su puerto. SSH y VNC, solo con un ping, porque abrir su puerto sin
+identificarse puede contar como intento fallido y acabar en un bloqueo; si el ping no llega, no se muestra nada. Lo que
+está tras un túnel no se comprueba. Se puede quitar en «Opciones…».
 
 ## Notas
 

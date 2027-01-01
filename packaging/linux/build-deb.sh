@@ -23,7 +23,7 @@ Homepage: https://github.com/vgege86/RemoteConnect
 Section: net
 Priority: optional
 Installed-Size: $(du -sk "$root/usr" | cut -f1)
-Depends: libc6, libstdc++6, libx11-6, libice6, libsm6, libfontconfig1, libicu78 | libicu76 | libicu74 | libicu72 | libicu70
+Depends: libc6, libstdc++6, libx11-6, libice6, libsm6, libfontconfig1, libxss1, libicu78 | libicu76 | libicu74 | libicu72 | libicu70
 Recommends: freerdp3-x11, libgtk-3-0t64 | libgtk-3-0
 Description: Gestor de conexiones de Escritorio remoto, VNC y SSH
  Conexiones agrupadas por clientes, con las credenciales guardadas y cifradas,

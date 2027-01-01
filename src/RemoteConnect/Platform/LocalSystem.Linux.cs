@@ -32,6 +32,16 @@ internal static class LocalSystem
         x11.Focus(handle.Handle);
     }, TimeSpan.FromMilliseconds(100));
 
+    /// <summary>Tiempo sin tocar el teclado ni el ratón del equipo; <c>null</c> si no se puede saber.</summary>
+    public static TimeSpan? GetIdleTime()
+    {
+        using var x11 = new X11();
+        return x11.GetIdleTime();
+    }
+
+    public static ForeignCollection ReadPuttySessions() => PuttySessions.ReadFolder(
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".putty", "sessions"));
+
     /// <summary>Carpeta personal y discos montados.</summary>
     public static IEnumerable<string> GetShareableFolders()
     {

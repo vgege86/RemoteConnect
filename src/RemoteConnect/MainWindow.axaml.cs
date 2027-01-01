@@ -24,6 +24,8 @@ public sealed partial class MainWindow : Window
     private readonly SessionServices _services;
     private readonly RecentConnections _recent;
     private readonly DispatcherTimer _notesTimer;
+    private readonly string _settingsPath;
+    private AppSettings _settings;
 
     /// <summary>Conexión cuyas notas se están mostrando, y su texto guardado.</summary>
     private (Guid Connection, string Saved)? _notes;
@@ -33,11 +35,13 @@ public sealed partial class MainWindow : Window
     private GridLength _sidebarWidth;
     private bool _closeConfirmed;
 
-    public MainWindow(ConnectionStore store, SecretVault vault, HostKeyStore hostKeys, RecentConnections recent)
+    public MainWindow(ConnectionStore store, SecretVault vault, HostKeyStore hostKeys, RecentConnections recent, string settingsPath)
     {
         _store = store;
         _vault = vault;
         _recent = recent;
+        _settingsPath = settingsPath;
+        _settings = AppSettings.Load(settingsPath);
         _services = new SessionServices(
             hostKeys, (title, label) => InputDialog.AskPasswordAsync(this, title, label), GetPasswordAsync,
             connection => [.. store.GetTunnelPath(connection).Select(store.Resolve)]);
@@ -49,6 +53,8 @@ public sealed partial class MainWindow : Window
         Opened += async (_, _) => await RequireMasterPasswordAsync();
         Tabs.ItemsSource = _sessions;
         RefreshTree();
+        InitializeStatus();
+        InitializeLock();
     }
 
     private static T Node<T>(object? sender) where T : class => (T)((Control)sender!).DataContext!;
@@ -96,7 +102,11 @@ public sealed partial class MainWindow : Window
         if (filter.Length == 0)
             nodes.InsertRange(0, CreateShortcuts(nodes));
         foreach (var node in nodes)
+        {
             node.IsExpanded = filter.Length > 0 || !_collapsed.Contains(node.Key);
+            foreach (var connection in node.Connections)
+                connection.Status = GetStatus(connection.Connection);
+        }
 
         Tree.ItemsSource = nodes;
         // Una conexión puede estar en varios grupos: se prefiere el que tenía seleccionado y, si no, su categoría.
@@ -193,6 +203,8 @@ public sealed partial class MainWindow : Window
 
     private async void OnTreeKeyDown(object? sender, KeyEventArgs e)
     {
+        if (e.Key == Key.F5)
+            await CheckHostsAsync();
         if (e.Key != Key.Enter || Tree.SelectedItem is not ConnectionNode node)
             return;
         e.Handled = true;
@@ -364,7 +376,25 @@ public sealed partial class MainWindow : Window
         RefreshTree();
     }
 
-    private async void OnMasterPassword(object? sender, RoutedEventArgs e) => await ChangeMasterPasswordAsync();
+    private async void OnOptions(object? sender, RoutedEventArgs e)
+    {
+        var dialog = new OptionsDialog(_settings, _vault.HasMasterPassword);
+        if (await dialog.ShowDialog<OptionsDialog.Result?>(this) is not { } result)
+            return;
+        try
+        {
+            result.Settings.Save(_settingsPath);
+            _settings = result.Settings;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            await MessageDialog.ShowAsync(this, $"No se han podido guardar las opciones: {ex.Message}");
+        }
+
+        await CheckHostsAsync();
+        if (result.ChangeMasterPassword)
+            await ChangeMasterPasswordAsync();
+    }
 
     /// <summary>En modo portable hay que ponerla antes de empezar.</summary>
     private async Task RequireMasterPasswordAsync()
@@ -398,6 +428,7 @@ public sealed partial class MainWindow : Window
             await MessageDialog.ShowAsync(this, $"No se ha podido cambiar la contraseña maestra, todo sigue como estaba: {ex.Message}");
         }
 
+        LockButton.IsVisible = _vault.HasMasterPassword;
         // Las del árbol son las de antes, con las contraseñas cifradas de otra forma.
         RefreshTree();
         return true;
@@ -526,73 +557,6 @@ public sealed partial class MainWindow : Window
         {
             await MessageDialog.ShowAsync(this, $"No se ha podido exportar: {ex.Message}");
         }
-    }
-
-    private async void OnImport(object? sender, RoutedEventArgs e)
-    {
-        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-        {
-            Title = "Importar conexiones", FileTypeFilter = [CollectionType, FilePickerFileTypes.All],
-        });
-        if (files.Count == 0)
-            return;
-
-        try
-        {
-            using var content = new MemoryStream();
-            await using (var stream = await files[0].OpenReadAsync())
-                await stream.CopyToAsync(content);
-
-            if (await ReadCollectionAsync(content.ToArray()) is not { } collection)
-                return;
-
-            var action = DuplicateAction.KeepBoth;
-            var duplicates = CollectionImporter.CountDuplicates(_store, collection.Categories);
-            if (duplicates > 0)
-            {
-                var choice = await MessageDialog.ChooseAsync(this,
-                    $"Conexiones que ya existen con el mismo nombre y categoría: {duplicates}. ¿Qué quieres hacer con ellas?",
-                    "Reemplazar", "Conservar ambas", "Omitir", "Cancelar");
-                if (choice is not (0 or 1 or 2))
-                    return;
-                action = choice switch { 0 => DuplicateAction.Replace, 1 => DuplicateAction.KeepBoth, _ => DuplicateAction.Skip };
-            }
-
-            var known = _store.Credentials.Select(c => c.Id).ToHashSet();
-            var result = CollectionImporter.Merge(_store, collection, _vault, action);
-            await SaveAsync();
-            RefreshTree();
-            var message = $"Importación terminada.\n\nNuevas: {result.Added}\nReemplazadas: {result.Replaced}\nOmitidas: {result.Skipped}";
-            var incomplete = _store.Credentials.Where(c => !known.Contains(c.Id) && c.ProtectedPassword is null).Select(c => c.Name).ToList();
-            if (incomplete.Count > 0)
-                message += $"\n\nCredenciales sin contraseña, que puedes poner en «Credenciales…»: {string.Join(", ", incomplete)}.";
-            await MessageDialog.ShowAsync(this, message);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
-        {
-            await MessageDialog.ShowAsync(this, $"No se ha podido importar: {ex.Message}");
-        }
-    }
-
-    private async Task<ExportedCollection?> ReadCollectionAsync(byte[] content)
-    {
-        if (!CollectionFile.IsEncrypted(content))
-            return CollectionFile.Import(content, null);
-
-        ExportedCollection? collection = null;
-        await InputDialog.AskPasswordAsync(this, "Colección protegida", "Contraseña de la colección", text =>
-        {
-            try
-            {
-                collection = CollectionFile.Import(content, text);
-                return null;
-            }
-            catch (CollectionPasswordException ex)
-            {
-                return ex.Message;
-            }
-        });
-        return collection;
     }
 
     // ---- Sesiones ----

@@ -86,7 +86,14 @@ public class WindowsSessionTests
 
         var recent = new RecentConnections(Path.Combine(folder, "recent.json"));
         recent.Add(store.Categories[0].Connections[0].Id);
-        await ShowAsync(new MainWindow(store, vault, new HostKeyStore(Path.Combine(folder, "known_hosts.json")), recent));
+        await ShowAsync(new MainWindow(store, vault, new HostKeyStore(Path.Combine(folder, "known_hosts.json")), recent, Path.Combine(folder, "settings.json")));
+        var main = new MainWindow(store, vault, new HostKeyStore(Path.Combine(folder, "known_hosts.json")), recent, Path.Combine(folder, "settings.json"));
+        main.Show();
+        await Task.Delay(500);
+        main.Lock();
+        await Task.Delay(500);
+        Assert.True(main.IsLocked);
+        main.Close();
         Task<Credential?> NoEdit(Window owner, Credential edited) => Task.FromResult<Credential?>(null);
         foreach (var connection in store.Categories[0].Connections)
             await ShowAsync(new ConnectionDialog(connection, "Cliente", store, vault, NoEdit));
@@ -94,6 +101,18 @@ public class WindowsSessionTests
         await ShowAsync(new CredentialDialog(credential, vault, _ => false));
         await ShowAsync(new MasterPasswordDialog(vault));
         await ShowAsync(new ExportDialog());
+        await ShowAsync(new OptionsDialog(new AppSettings(), true));
+        Assert.NotNull(LocalSystem.GetIdleTime());
+        Assert.Empty(LocalSystem.ReadPuttySessions().Categories);
+        using (var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(PuttySessions.RegistryPath + @"\mi%20web"))
+        {
+            key.SetValue("HostName", "web");
+            key.SetValue("PortNumber", 2200);
+        }
+
+        var putty = LocalSystem.ReadPuttySessions().Complete("ana").Categories[0].Connections[0].Connection;
+        Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(PuttySessions.RegistryPath);
+        Assert.Equal(("mi web", "web", 2200, "ana"), (putty.Name, putty.Host, putty.Port, putty.UserName));
     });
 
     [Fact]
