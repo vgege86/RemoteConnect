@@ -125,6 +125,7 @@ jobs:
       # Falla si esa versión ya está publicada: antes hay que subir el número.
       - run: |
           version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)
-          gh release create "v$version" dist/* --target "$GITHUB_SHA" --title "RemoteConnect $version" --generate-notes
+          gh release create "v$version" dist/* --target "$GITHUB_SHA" --title "RemoteConnect $version" --generate-notes \
+            --notes "[Code signing policy](https://github.com/$GITHUB_REPOSITORY/blob/main/CODE_SIGNING.md)"
         env:
           GH_TOKEN: ${{ github.token }}

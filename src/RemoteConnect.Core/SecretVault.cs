@@ -107,7 +107,7 @@ public sealed class SecretVault : ISecretProtector
 
     private void Rewrite(MasterKey? master, AesProtector? protector, bool keepBackup, Func<string, string, string?> convert)
     {
-        var previous = (_store.Master, _store.Backup, Credentials: _store.Credentials.ToList(), Connections: _store.Categories.ConvertAll(c => c.Connections.ToList()));
+        var previous = (_store.Master, _store.Backup, SyncLists: _store.SyncLists.ToList(), Credentials: _store.Credentials.ToList(), Connections: _store.Categories.ConvertAll(c => c.Connections.ToList()));
         Replace(_store.Credentials, _store.Credentials.ConvertAll(
             c => c.ProtectedPassword is { } stored ? c with { ProtectedPassword = convert(c.Name, stored) } : c));
         foreach (var category in _store.Categories)
@@ -118,6 +118,8 @@ public sealed class SecretVault : ISecretProtector
 
         if (_store.Backup is { ProtectedPassword: { } backup } settings)
             _store.Backup = settings with { ProtectedPassword = convert("Copia de seguridad", backup) };
+        Replace(_store.SyncLists, _store.SyncLists.ConvertAll(
+            l => l.ProtectedPassword is { } stored ? l with { ProtectedPassword = convert($"Lista «{l.Name}»", stored) } : l));
         _store.Master = master;
         try
         {
@@ -127,6 +129,7 @@ public sealed class SecretVault : ISecretProtector
         {
             _store.Master = previous.Master;
             _store.Backup = previous.Backup;
+            Replace(_store.SyncLists, previous.SyncLists);
             Replace(_store.Credentials, previous.Credentials);
             for (var i = 0; i < previous.Connections.Count; i++)
                 Replace(_store.Categories[i].Connections, previous.Connections[i]);

@@ -36,6 +36,9 @@ public sealed partial class MainWindow : Window
     private GridLength _sidebarWidth;
     private bool _closeConfirmed;
 
+    /// <summary>Falso si en disco hay algo más antiguo que lo que se ve.</summary>
+    private bool _isSaved = true;
+
     /// <summary>Ya se está cerrando todo, sin vuelta atrás.</summary>
     private bool _closing;
 
@@ -74,6 +77,7 @@ public sealed partial class MainWindow : Window
         InitializeSplit();
         InitializeSchedules();
         InitializeBackup();
+        InitializeSync();
     }
 
     private static T Node<T>(object? sender) where T : class => (T)((Control)sender!).DataContext!;
@@ -114,7 +118,7 @@ public sealed partial class MainWindow : Window
                 .OrderBy(n => n.Name, StringComparer.CurrentCultureIgnoreCase)
                 .ToList();
             if (filter.Length == 0 || connections.Count > 0)
-                nodes.Add(new CategoryNode(category, connections));
+                nodes.Add(new CategoryNode(category, connections, GetSharedList(category)?.Name));
         }
 
         // Al buscar sobran: sus conexiones ya salen en su categoría.
@@ -316,7 +320,7 @@ public sealed partial class MainWindow : Window
         var question = $"¿Eliminar la conexión «{node.Name}»?";
         if (_store.GetTunnelUsers(node.Connection.Id).Select(c => c.Name).ToList() is { Count: > 0 } users)
             question += $"\n\nEstas conexiones la usan como túnel y dejarán de funcionar: {string.Join(", ", users)}.";
-        if (!await MessageDialog.ConfirmAsync(this, question, "Eliminar"))
+        if (!await MessageDialog.ConfirmAsync(this, question + DescribeSyncedDeletion(node.Category), "Eliminar"))
             return;
         _store.Remove(node.Connection.Id);
         await SaveAsync();
@@ -355,22 +359,29 @@ public sealed partial class MainWindow : Window
         var question = count == 0
             ? $"¿Eliminar la categoría «{category.Name}»?"
             : $"¿Eliminar la categoría «{category.Name}» y sus conexiones ({count})?";
-        if (!await MessageDialog.ConfirmAsync(this, question, "Eliminar"))
+        if (!await MessageDialog.ConfirmAsync(this, question + DescribeSyncedDeletion(category), "Eliminar"))
             return;
         _store.Categories.Remove(category);
         await SaveAsync();
         RefreshTree();
     }
 
-    private async Task SaveAsync()
+    private Task SaveAsync() => SaveAsync(sync: true);
+
+    /// <param name="sync">Falso si los cambios son los que acaban de llegar de otro equipo.</param>
+    private async Task SaveAsync(bool sync)
     {
+        if (sync)
+            ScheduleSync();
         try
         {
             _store.Save();
+            _isSaved = true;
             ScheduleBackup();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            _isSaved = false;
             await MessageDialog.ShowAsync(this, $"No se han podido guardar los cambios en disco: {ex.Message}");
         }
     }
@@ -838,6 +849,7 @@ public sealed partial class MainWindow : Window
                 window.Close();
             foreach (var session in _sessions)
                 session.Stop();
+            SyncBeforeClosing();
             BackUpBeforeClosing();
         }
     }

@@ -6,6 +6,6 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <NeutralLanguage>es</NeutralLanguage>
     <Copyright>Copyright (C) 2026-2027 vgege86. Licencia GPLv3</Copyright>
-    <Version>0.13.0</Version>
+    <Version>0.14.0</Version>
   </PropertyGroup>
 </Project>
