@@ -106,7 +106,7 @@ public sealed class SyncTests : TempFolderTest
         var credential = new Credential { Name = "Dominio", UserName = "EMP\\admin", ProtectedPassword = a.Protector.Protect("secreta") };
         a.Store.PutCredential(credential);
         a.Store.Commands.Add(new SavedCommand { Name = "Disco", Text = "df -h" });
-        var web = a.Add("srv", "Cliente", "p1");
+        var web = a.Add("servidor-principal", "Cliente", "p1");
         a.Edit(web.Id, c => c with { Favorite = true });
         var shared = a.Add("dc", "Cliente");
         a.Edit(shared.Id, c => c with { CredentialId = credential.Id, UserName = "" });
@@ -118,7 +118,7 @@ public sealed class SyncTests : TempFolderTest
         Assert.Equal("p1", b.PasswordOf(web.Id));
         Assert.False(b.Store.Find(web.Id)!.Favorite);
         Assert.Equal("secreta", b.Protector.Unprotect(b.Store.Credentials.Single().ProtectedPassword!));
-        Assert.DoesNotContain("srv", string.Concat(Directory.GetFiles(list.Folder).Select(File.ReadAllText)));
+        Assert.DoesNotContain("servidor-principal", string.Concat(Directory.GetFiles(list.Folder).Select(File.ReadAllText)));
         // Nada que hacer la segunda vez.
         Assert.False(a.Sync(list).StoreChanged);
         Assert.False(a.Link(list).HasNews());
