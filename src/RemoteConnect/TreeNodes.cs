@@ -17,10 +17,13 @@ public class GroupNode(Guid key, string name, IReadOnlyList<ConnectionNode> conn
     public bool IsExpanded { get; set; } = true;
 }
 
-public sealed class CategoryNode(Category category, IReadOnlyList<ConnectionNode> connections)
+/// <param name="list">Lista en la que se comparte, si la hay.</param>
+public sealed class CategoryNode(Category category, IReadOnlyList<ConnectionNode> connections, string? list)
     : GroupNode(category.Id, category.Name, connections)
 {
     public Category Category { get; } = category;
+
+    public string Detail { get; } = list is null ? "" : $"compartida · {list}";
 
     public bool HasSsh => Connections.Any(c => c.IsSsh);
 }

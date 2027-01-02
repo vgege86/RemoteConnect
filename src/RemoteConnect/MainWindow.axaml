@@ -26,6 +26,7 @@
         <Button Classes="flat" Content="Herramientas">
           <Button.Flyout>
             <MenuFlyout>
+              <MenuItem Header="Sincronización…" Click="OnSync" />
               <MenuItem Header="Registro de accesos…" Click="OnAccessLog" />
               <MenuItem Header="Comandos guardados…" Click="OnEditCommands" />
               <MenuItem Header="Comandos programados…" Click="OnSchedules" />
@@ -35,6 +36,8 @@
         <Button Classes="flat" Content="Opciones…" Click="OnOptions" />
         <Button x:Name="LockButton" Classes="flat" Content="Bloquear" Click="OnLock" ToolTip.Tip="Pedir la contraseña maestra para seguir; las sesiones no se cortan" />
         <Button x:Name="BackupButton" IsVisible="False" Classes="flat" Foreground="IndianRed" Content="Sin copia de seguridad" Click="OnOptions" />
+        <Button x:Name="SyncButton" IsVisible="False" Classes="flat" Foreground="IndianRed" Content="Sin sincronizar" Click="OnSync" />
+        <Button x:Name="LostButton" IsVisible="False" Classes="flat" Foreground="IndianRed" Content="Cambios sustituidos" Click="OnLostChanges" />
         <Button x:Name="FailuresButton" IsVisible="False" Classes="flat" Foreground="IndianRed" Click="OnSchedules" ToolTip.Tip="Comandos programados que fallan" />
         <Button x:Name="UpdateButton" IsVisible="False" Classes="accent" Click="OnOpenUpdate" />
       </WrapPanel>
@@ -77,13 +80,17 @@
                       <MenuItem Header="Ejecutar un comando (SSH)…" Click="OnRunInCategory" IsVisible="{Binding HasSsh}" />
                       <MenuItem Header="Nueva conexión aquí…" Click="OnNewConnectionInCategory" />
                       <MenuItem Header="Usar una credencial en todas…" Click="OnShareCredential" />
+                      <MenuItem Header="Compartir…" Click="OnShareCategory" />
                       <MenuItem Header="Cambiar nombre…" Click="OnRenameCategory" />
                       <MenuItem Header="Exportar…" Click="OnExportCategory" />
                       <Separator />
                       <MenuItem Header="Eliminar…" Click="OnDeleteCategory" />
                     </ContextMenu>
                   </Panel.ContextMenu>
-                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Detail}" FontSize="10" Opacity="0.55" VerticalAlignment="Center" />
+                  </StackPanel>
                 </Panel>
               </TreeDataTemplate>
               <TreeDataTemplate DataType="local:GroupNode" ItemsSource="{Binding Connections}">

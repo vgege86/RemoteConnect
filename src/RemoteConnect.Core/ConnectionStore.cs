@@ -5,7 +5,7 @@ namespace RemoteConnect.Core;
 /// <summary>Colección de conexiones guardada en un fichero JSON.</summary>
 public sealed class ConnectionStore
 {
-    private const int CurrentVersion = 6;
+    private const int CurrentVersion = 7;
 
     private readonly string _path;
 
@@ -29,6 +29,9 @@ public sealed class ConnectionStore
 
     /// <summary>Copia de seguridad automática, si está activada.</summary>
     public BackupSettings? Backup { get; set; }
+
+    /// <summary>Listas que se comparten con otros equipos.</summary>
+    public List<SyncList> SyncLists { get; private init; } = [];
 
     /// <summary>Datos de la contraseña maestra, si la hay; los gestiona <see cref="SecretVault"/>.</summary>
     public MasterKey? Master { get; internal set; }
@@ -58,7 +61,7 @@ public sealed class ConnectionStore
         // El deserializador garantiza las propiedades no nulas, pero no los elementos de las listas.
         if (file is null || file.Categories.Exists(c => c is null || c.Connections.Exists(e => e is null))
             || file.Credentials?.Exists(c => c is null) == true || file.Commands?.Exists(c => c is null) == true
-            || file.Schedules?.Exists(s => s is null) == true)
+            || file.Schedules?.Exists(s => s is null) == true || file.SyncLists?.Exists(l => l is null) == true)
             throw new InvalidDataException("El fichero de conexiones está dañado.");
         if (file.Version > CurrentVersion)
             throw new InvalidDataException("El fichero de conexiones es de una versión más reciente de RemoteConnect.");
@@ -66,6 +69,7 @@ public sealed class ConnectionStore
         return new ConnectionStore(path, file.Categories, file.Credentials ?? [])
         {
             Master = file.Master, Commands = file.Commands ?? [], Backup = file.Backup, Schedules = file.Schedules ?? [],
+            SyncLists = file.SyncLists ?? [],
         };
     }
 
@@ -81,7 +85,7 @@ public sealed class ConnectionStore
             options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
         using (var stream = new FileStream(temp, options))
         {
-            JsonSerializer.Serialize(stream, new StoreFile(CurrentVersion, Categories, Credentials, Master, Commands, Backup, Schedules), JsonDefaults.Options);
+            JsonSerializer.Serialize(stream, new StoreFile(CurrentVersion, Categories, Credentials, Master, Commands, Backup, Schedules, SyncLists), JsonDefaults.Options);
             stream.Flush(flushToDisk: true);
         }
 
@@ -212,5 +216,5 @@ public sealed class ConnectionStore
     private sealed record StoreFile(
         int Version, List<Category> Categories, List<Credential>? Credentials = null, MasterKey? Master = null,
         List<SavedCommand>? Commands = null, BackupSettings? Backup = null,
-        List<ScheduledCommand>? Schedules = null);
+        List<ScheduledCommand>? Schedules = null, List<SyncList>? SyncLists = null);
 }

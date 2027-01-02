@@ -148,6 +148,39 @@ public class WindowsSessionTests
         log.End(log.Start("Cliente", "srv", "RDP", "srv", DateTimeOffset.Now.AddHours(-1)), DateTimeOffset.Now);
         await ShowAsync(new AccessLogDialog(log, true));
 
+        // Con una lista en uso, la ventana principal la sincroniza sola.
+        var cloud = Directory.CreateDirectory(Path.Combine(folder, "nube")).FullName;
+        var list = SyncFolder.Create(cloud, "Mis equipos ñ", everything: true, sharePasswords: true, "clave de la lista");
+        store.SyncLists.Add(list with { ProtectedPassword = vault.Protect("clave de la lista") });
+        main = new MainWindow(store, vault, new HostKeyStore(Path.Combine(folder, "known_hosts.json")), recent, Path.Combine(folder, "settings.json"));
+        main.Show();
+        for (var i = 0; i < 100 && Directory.GetFiles(list.Folder, "*" + SyncFolder.Extension).Length == 0; i++)
+            await Task.Delay(100);
+        main.Close();
+        var otherStore = ConnectionStore.Load(Path.Combine(folder, "otro.json"));
+        var joined = SyncFolder.Open(cloud, "clave de la lista");
+        otherStore.SyncLists.Add(joined);
+        using (var link = SyncLink.Open(joined, "clave de la lista", folder, "OTRO"))
+        {
+            link.Read();
+            link.Apply(otherStore, LocalSystem.CreateProtector(folder), DateTime.UtcNow);
+            link.Save();
+            otherStore.Categories.Clear();
+            Assert.Equal(Enum.GetValues<ConnectionProtocol>().Length, link.Document.Entries.Count(e => e.Kind == SyncKind.Connection));
+            link.Read();
+            link.Apply(otherStore, LocalSystem.CreateProtector(folder), DateTime.UtcNow);
+            await ShowAsync(new RecoverDialog("Mis equipos", () => link.Document, _ => Task.FromResult(true)));
+        }
+
+        Task Nothing(Window owner) => Task.CompletedTask;
+        Task NothingWith(Window owner, Guid id) => Task.CompletedTask;
+        await ShowAsync(new SyncDialog(() => [new(list, new SyncStatus("No se encuentra la carpeta.", null), 0), new(joined, new SyncStatus(null, DateTime.Now), 0)],
+            Nothing, Nothing, NothingWith, NothingWith, () => Task.CompletedTask));
+        await ShowAsync(new CreateSyncDialog(store.Categories, false));
+        await ShowAsync(new CreateSyncDialog(store.Categories, true));
+        await ShowAsync(new JoinSyncDialog());
+        await ShowAsync(new ShareDialog("Cliente", [list with { Everything = false }], null));
+
         var clip = new Window { Width = 300, Height = 200 };
         clip.Show();
         await SecretClipboard.CopyAsync(clip, "secreta ñ");

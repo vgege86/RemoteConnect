@@ -23,6 +23,7 @@ Gestor de conexiones de Escritorio remoto (RDP), VNC, consola SSH y páginas de 
 - Registro de accesos por cliente, que se puede abrir en Excel.
 - RDP a través de una puerta de enlace de Escritorio remoto (RD Gateway).
 - Sesiones en su propia ventana, para usar varias pantallas.
+- Sincronización cifrada entre tus equipos, y listas compartidas con otras personas, a través de una carpeta.
 - Copia de seguridad automática y cifrada.
 
 ## Instalar
@@ -252,6 +253,34 @@ intentar. Las opciones, los comandos programados, el registro de accesos, la con
 
 Para recuperarla, «Importar…» → «De un fichero…» con la contraseña de la copia. La contraseña queda guardada en este equipo
 como las demás, pero apúntala en otro sitio: si pierdes el equipo, sin ella la copia no sirve.
+
+Una copia no es lo mismo que sincronizar: guarda cómo estaba todo en cada momento. Se pueden usar las dos cosas.
+
+## Sincronización
+
+«Herramientas» → «Sincronización…». Una lista mantiene iguales las conexiones de varios equipos a través de una carpeta que todos
+vean: OneDrive, Dropbox, Syncthing, una unidad de red… No hace falta ningún servidor. Un equipo la crea y los demás se unen con la
+carpeta y su contraseña. Hay dos clases, y se pueden usar a la vez:
+
+- **Para tus equipos:** todas las conexiones, credenciales y comandos, con las contraseñas guardadas si se quiere. Solo una por equipo.
+- **Para compartir con otras personas:** solo las categorías que elijas (botón derecho → «Compartir…») y las credenciales que usan. Si
+  no se dice otra cosa, va sin contraseñas y cada persona pone las suyas. Lo que se comparte sale de la lista de tus equipos: para
+  verlo en otro tuyo, une también ese a la lista compartida.
+
+Los cambios se envían a los pocos segundos y los de los demás se miran cada 20. Sin conexión con la carpeta se trabaja igual, y se
+pone al día al volver; mientras tanto aparece «Sin sincronizar» en la barra.
+
+- Si dos equipos cambian lo mismo a la vez, queda el último cambio, y a quien pierde el suyo le sale «Cambios sustituidos». Si uno lo
+  elimina y otro lo cambia, se conserva.
+- Lo eliminado y lo sustituido se puede recuperar durante 30 días con «Recuperar…».
+- Los favoritos, las rutas de las claves SSH y sus contraseñas, las carpetas compartidas, las opciones, los comandos programados y los
+  servidores SSH confirmados son de cada equipo.
+- Si alguien cambia la dirección o el usuario de una conexión, tu contraseña guardada para ella se olvida, para que no acabe en otro servidor.
+
+Todo lo que hay en la carpeta va cifrado con la contraseña de la lista (PBKDF2-SHA256 y AES-256), menos los nombres de la lista y de los equipos, que se ven en los
+nombres de los ficheros. Quien tenga la contraseña puede ver y cambiar toda la lista, así que compártela solo con gente de confianza.
+Esa contraseña no se puede cambiar: para dejar fuera a alguien hay que crear otra lista, y cambiar las contraseñas de los
+servidores que conociera.
 
 ## Limitaciones conocidas
 
