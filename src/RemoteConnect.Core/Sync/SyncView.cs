@@ -91,7 +91,7 @@ internal sealed class SyncView(ConnectionStore store, ISecretProtector protector
         void WriteCategory(SyncEntry entry)
         {
             var category = store.Categories.Find(c => c.Id == entry.Id);
-            if (category is not null && IsOfAnotherGroup(category))
+            if (category is not null && IsOfAnotherList(category.Id))
                 return;
             if (!List.Everything && !List.Categories.Contains(entry.Id))
             {
@@ -105,7 +105,7 @@ internal sealed class SyncView(ConnectionStore store, ISecretProtector protector
             // Dentro de la lista no se repiten: la otra es de otra lista o solo de este equipo.
             if (store.FindCategory(name) is { } other && other != category && !Owns(other))
             {
-                if (List.Everything || IsOfAnotherGroup(other))
+                if (List.Everything || IsOfAnotherList(other.Id))
                     name = GetFreeName(name);
                 else
                     other.Name = GetFreeName(name);
@@ -143,7 +143,7 @@ internal sealed class SyncView(ConnectionStore store, ISecretProtector protector
                 return;
             var category = CategoryOf(entry.Id);
             var current = category?.Connections.Find(c => c.Id == entry.Id);
-            if (category is not null && IsOfAnotherGroup(category))
+            if (category is not null && IsOfAnotherList(category.Id))
                 return;
             if (current is not null && category == target && before.ContainsKey(entry.Id) && !IsChanged(entry))
                 return;
@@ -183,12 +183,16 @@ internal sealed class SyncView(ConnectionStore store, ISecretProtector protector
 
     private Category? CategoryOf(Guid connection) => store.Categories.Find(c => c.Connections.Exists(e => e.Id == connection));
 
+    /// <summary>Es de la lista personal, pero su categoría está aquí en otra lista y ella no está en ninguna parte.</summary>
+    public bool IsHomeless(SyncEntry connection) =>
+        List.Everything && CategoryOf(connection.Id) is null && IsOfAnotherList(connection.CategoryId!.Value);
+
     /// <summary>La lista personal tiene todo lo que no esté en otra.</summary>
     private bool Owns(Category category) =>
         List.Everything ? !store.SyncLists.Exists(l => !l.Everything && l.Categories.Contains(category.Id)) : List.Categories.Contains(category.Id);
 
-    private bool IsOfAnotherGroup(Category category) =>
-        store.SyncLists.Exists(l => !l.Everything && l.Id != List.Id && l.Categories.Contains(category.Id));
+    /// <summary>En este equipo es de otra lista compartida.</summary>
+    public bool IsOfAnotherList(Guid category) => store.SyncLists.Exists(l => !l.Everything && l.Id != List.Id && l.Categories.Contains(category));
 
     private static HashSet<Guid> GetCredentials(IEnumerable<Category> categories) =>
         [.. categories.SelectMany(c => c.Connections).SelectMany(c => new[] { c.CredentialId, c.GatewayCredentialId }).OfType<Guid>()];

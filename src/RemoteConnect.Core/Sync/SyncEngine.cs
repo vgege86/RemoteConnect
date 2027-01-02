@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+
 namespace RemoteConnect.Core;
 
 /// <param name="StoreChanged">Han llegado cambios: hay que guardar las conexiones y volver a mostrarlas.</param>
@@ -69,7 +71,8 @@ public static class SyncEngine
                 AddReplaced(local, winner.Machine);
         }
 
-        Repair(entries, device);
+        Repair(entries, view, device);
+        Rehome(entries, view, device);
         foreach (var entry in entries.Values.Where(e => e.Deleted && e.HasContent && IsExpired(e.Time)).ToList())
         {
             entries[entry.Id] = new SyncEntry
@@ -88,11 +91,12 @@ public static class SyncEngine
         foreach (var local in view.Read(entries).Values)
         {
             var entry = entries.GetValueOrDefault(local.Id);
-            var renamed = local.Kind == SyncKind.Category && entry is { Deleted: false } && !entry.IsSameAs(local);
-            // Lo que no coincide (un nombre que aquí ya estaba cogido) se cuenta la próxima vez como un cambio de este equipo.
+            var different = entry is { Deleted: false } && !entry.IsSameAs(local);
+            // Lo que no ha podido quedar igual (un nombre que aquí ya estaba cogido, una categoría que ahora es de otra lista) se cuenta la
+            // próxima vez como un cambio de este equipo.
             if (entry is { Deleted: false })
-                applied[local.Id] = (renamed ? entry : local).GetFingerprint();
-            again |= renamed || entry is not { Deleted: false };
+                applied[local.Id] = (different ? entry : local).GetFingerprint();
+            again |= different || entry is not { Deleted: false };
         }
 
         var document = new SyncDocument(
@@ -136,9 +140,30 @@ public static class SyncEngine
     }
 
     /// <summary>
+    /// Si uno comparte una categoría mientras otro añade algo en ella, lo añadido sigue en la lista personal pero se queda sin sitio. Va a otra
+    /// categoría con el mismo nombre, y no a la compartida: nadie ha dicho que se comparta.
+    /// </summary>
+    private static void Rehome(Dictionary<Guid, SyncEntry> entries, SyncView view, SyncDevice device)
+    {
+        foreach (var connection in entries.Values.Where(e => e is { Kind: SyncKind.Connection, Deleted: false } && view.IsHomeless(e)).ToList())
+        {
+            var old = entries.GetValueOrDefault(connection.CategoryId!.Value);
+            // El mismo identificador en todos los equipos, para no crear una por cada uno.
+            var id = new Guid(SHA256.HashData(connection.CategoryId.Value.ToByteArray()).AsSpan(0, 16));
+            if (entries.GetValueOrDefault(id) is not { Deleted: false })
+            {
+                var category = new SyncEntry { Id = id, Kind = SyncKind.Category, CategoryName = old?.CategoryName ?? "Recuperadas" };
+                entries[id] = category.ChangedFrom(entries.GetValueOrDefault(id), device, connection.Time);
+            }
+
+            entries[connection.Id] = (connection with { CategoryId = id }).ChangedFrom(connection, device, default);
+        }
+    }
+
+    /// <summary>
     /// Arregla lo que dos cambios correctos por separado pueden dejar mal al juntarse. Todos los equipos hacen los mismos arreglos.
     /// </summary>
-    private static void Repair(Dictionary<Guid, SyncEntry> entries, SyncDevice device)
+    private static void Repair(Dictionary<Guid, SyncEntry> entries, SyncView view, SyncDevice device)
     {
         // Uno ha borrado la categoría o la credencial mientras otro la usaba.
         foreach (var connection in Alive(SyncKind.Connection).ToList())
@@ -150,8 +175,8 @@ public static class SyncEngine
             }
         }
 
-        // Dos categorías con el mismo nombre se juntan en una.
-        foreach (var group in Alive(SyncKind.Category).GroupBy(e => e.CategoryName!.Trim(), StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).ToList())
+        // Dos categorías con el mismo nombre se juntan en una. Las que aquí ya son de otra lista no cuentan: no son el sitio de nada de esta.
+        foreach (var group in Alive(SyncKind.Category).Where(e => !view.IsOfAnotherList(e.Id)).GroupBy(e => e.CategoryName!.Trim(), StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).ToList())
         {
             var keep = group.MinBy(e => e.Id)!;
             foreach (var extra in group.Where(e => e != keep))
