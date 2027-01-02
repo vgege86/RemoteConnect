@@ -104,8 +104,8 @@ public sealed partial class MainWindow
             });
             if (!isNews)
             {
-                if (error is not null)
-                    _syncStatus[id] = new SyncStatus(error, _syncStatus.GetValueOrDefault(id)?.Last);
+                // También cuando la carpeta vuelve sin novedades: hay que quitar el aviso.
+                _syncStatus[id] = new SyncStatus(error, error is null ? DateTime.Now : _syncStatus.GetValueOrDefault(id)?.Last);
                 return false;
             }
 
