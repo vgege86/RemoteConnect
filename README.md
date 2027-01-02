@@ -37,7 +37,7 @@ En la [página de versiones](https://github.com/vgege86/RemoteConnect/releases/l
 | Portable | `…-win-x64.zip` o `…-linux-x64.tar.gz` | Descomprimir y ejecutar |
 
 El instalador no está firmado: Windows SmartScreen puede avisar la primera vez («Más información» → «Ejecutar de todas
-formas»). Para actualizar se instala encima; las conexiones se conservan, también al desinstalar.
+formas»); véase la [política de firma](CODE_SIGNING.md). Para actualizar se instala encima; las conexiones se conservan, también al desinstalar.
 
 Al abrirse, la aplicación pregunta a GitHub cuál es la última versión y, si hay una más nueva, lo indica en la barra. No
 envía datos tuyos ni descarga nada por su cuenta.
@@ -301,6 +301,11 @@ servidores que conociera.
 - Los servidores que no admiten cambiar la resolución en caliente (anteriores a Windows 8.1 / 2012 R2) se reconectan al
   cambiar el tamaño de la ventana.
 - Si el servidor tiene la directiva «Solicitar siempre la contraseña», la pedirá aunque esté guardada.
+
+## Firma de código (code signing policy)
+
+La [política de firma de código](CODE_SIGNING.md) (*code signing policy*) dice qué se firma, quién lo aprueba y qué datos usa la aplicación. Las
+versiones publicadas hasta ahora no están firmadas.
 
 ## Licencia
 
