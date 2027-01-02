@@ -1,4 +1,4 @@
-"""Reúne las licencias de lo que se distribuye dentro del programa: notices.py <salida.txt>
+"""Reúne el permiso adicional de la licencia y las licencias de lo que va dentro del programa: notices.py <salida.txt>
 
 Hay que llamarlo después de «dotnet publish», que deja en project.assets.json los paquetes usados. Falla si no encuentra
 la licencia de alguno: entonces hay que copiarla de su repositorio en packaging/licenses, con el nombre del paquete.
@@ -58,6 +58,7 @@ if missing:
 
 line = "=" * 100
 sections = [f"{line}\n" + "\n".join(names) + f"\n{line}\n\n{text}\n" for text, names in by_text.items()]
-intro = "RemoteConnect incluye los componentes de otros autores que se indican aquí, cada uno con su propia licencia.\n"
+permission = read(root / "LICENSE-EXCEPTION.txt")
+intro = f"{permission}\n\n\nRemoteConnect incluye los componentes de otros autores que se indican aquí, cada uno con su propia licencia.\n"
 pathlib.Path(sys.argv[1]).write_text("\n".join([intro, *sections]), encoding="utf-8", newline="\n")
 print(f"{len(used) + len(packs)} componentes, {len(by_text)} textos")

@@ -1,0 +1,16 @@
+RemoteConnect
+Copyright (C) 2026-2027 vgege86
+
+RemoteConnect se distribuye con la Licencia Pública General de GNU, versión 3 (fichero LICENSE), con este permiso adicional.
+El texto que vale es el inglés; debajo hay una explicación.
+
+Additional permission under GNU GPL version 3 section 7
+
+If you modify this Program, or any covered work, by linking or combining it with Avalonia
+(https://github.com/AvaloniaUI/Avalonia) or with any of the other third-party components listed in the
+THIRD-PARTY-NOTICES.txt file distributed with this Program (or a modified version of any of them), containing parts
+covered by the terms of the Microsoft Public License (Ms-PL) or of the licenses reproduced in that file, the licensors of
+this Program grant you additional permission to convey the resulting work.
+
+Explicación: se puede distribuir RemoteConnect, modificado o no, junto con las bibliotecas que usa, aunque la licencia de
+alguna de ellas no sea compatible con la GPL. El código de RemoteConnect sigue bajo la GPLv3, y cada biblioteca, bajo la suya.

@@ -280,5 +280,8 @@ Copyright (C) 2026-2027 vgege86.
 RemoteConnect es software libre: se puede usar, modificar y distribuir según la [Licencia Pública General de GNU, versión 3](LICENSE).
 Quien distribuya una versión modificada tiene que ofrecer también su código con esta misma licencia. Se ofrece sin ninguna garantía.
 
+Hay un [permiso adicional](LICENSE-EXCEPTION.txt) para distribuirla con las bibliotecas que usa, aunque la licencia de alguna no sea
+compatible con la GPL.
+
 Las bibliotecas que usa conservan sus propias licencias: los textos van en `THIRD-PARTY-NOTICES.txt`, dentro de cada descarga.
 Lo genera `packaging/notices.py` al empaquetar, y falla si a algún componente nuevo le falta la suya.

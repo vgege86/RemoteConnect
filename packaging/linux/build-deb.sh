@@ -23,6 +23,8 @@ Copyright: 2026-2027 vgege86
 License: GPL-3
  On Debian systems, the full text of the GNU General Public License version 3
  can be found in /usr/share/common-licenses/GPL-3.
+ .
+ Additional permission under section 7: see THIRD-PARTY-NOTICES.txt.
 COPYRIGHT
 ln -s ../lib/remoteconnect/RemoteConnect "$root/usr/bin/remoteconnect"
 
