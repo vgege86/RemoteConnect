@@ -215,6 +215,9 @@ public sealed partial class MainWindow
             else
             {
                 LocalSystem.TakeKeyboardFocus(this);
+                // Si ya lo ha soltado, que lo recupere después significa que se ha pulsado en él.
+                if (!focused.HasNativeFocus)
+                    focused = null;
                 if (!IsLocked && active is not null && IsNative(active))
                     active.Focus();
             }
